@@ -17,6 +17,39 @@ fn keyring_service() -> &'static str {
     "SSH OS"
 }
 
+/// Keychain access. keyring's convenience API has no iOS backend, so iOS sets Apple's
+/// data-protection keychain store up itself.
+mod kc {
+    #[cfg(not(target_os = "ios"))]
+    fn entry(id: &str) -> Option<keyring::Entry> {
+        keyring::Entry::new(super::keyring_service(), id).ok()
+    }
+    #[cfg(target_os = "ios")]
+    fn entry(id: &str) -> Option<keyring_core::Entry> {
+        static READY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let ok = *READY.get_or_init(|| match apple_native_keyring_store::protected::Store::new() {
+            Ok(store) => {
+                keyring_core::set_default_store(store);
+                true
+            }
+            Err(_) => false,
+        });
+        if !ok {
+            return None;
+        }
+        keyring_core::Entry::new(super::keyring_service(), id).ok()
+    }
+    pub fn get(id: &str) -> Option<String> {
+        entry(id)?.get_password().ok()
+    }
+    pub fn set(id: &str, value: &str) -> bool {
+        entry(id).map(|e| e.set_password(value).is_ok()).unwrap_or(false)
+    }
+    pub fn delete(id: &str) -> bool {
+        entry(id).map(|e| { let _ = e.delete_credential(); true }).unwrap_or(false)
+    }
+}
+
 pub struct Store {
     path: PathBuf,
     data: Mutex<Value>,
@@ -116,14 +149,32 @@ impl Store {
         None
     }
 
+    /// Folder of the app data (keys created by SSH OS live in its keys/ subfolder).
+    pub fn data_dir(&self) -> PathBuf {
+        self.path.parent().map(|p| p.to_path_buf()).unwrap_or_default()
+    }
+
+    /// Resolves a private key path: `app:keys/…` is relative to the app data folder (it moves
+    /// on iOS with every app update), `~/…` to the home folder.
+    pub fn resolve_key_path(&self, p: &str) -> Option<PathBuf> {
+        if let Some(rest) = p.strip_prefix("app:") {
+            if rest.is_empty() || rest.starts_with('/') || rest.split('/').any(|c| c == ".." || c.is_empty()) {
+                return None;
+            }
+            return Some(self.data_dir().join(rest));
+        }
+        if let Some(rest) = p.strip_prefix('~') {
+            return Some(PathBuf::from(format!("{}{}", dirs::home_dir().unwrap_or_default().display(), rest)));
+        }
+        Some(PathBuf::from(p))
+    }
+
     fn secret(id: &str) -> Map<String, Value> {
         if let Some(f) = Self::test_secrets_file() {
             let all: Value = std::fs::read_to_string(f).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| json!({}));
             return all[id].as_object().cloned().unwrap_or_default();
         }
-        keyring::Entry::new(keyring_service(), id)
-            .ok()
-            .and_then(|e| e.get_password().ok())
+        kc::get(id)
             .and_then(|s| serde_json::from_str::<Value>(&s).ok())
             .and_then(|v| v.as_object().cloned())
             .or_else(|| Self::fallback_read()[id].as_object().cloned())
@@ -138,14 +189,7 @@ impl Store {
             let _ = std::fs::write(f, all.to_string());
             return;
         }
-        let stored = match keyring::Entry::new(keyring_service(), id) {
-            Ok(e) if has => e.set_password(&Value::Object(sec.clone()).to_string()).is_ok(),
-            Ok(e) => {
-                let _ = e.delete_credential();
-                true
-            }
-            Err(_) => false,
-        };
+        let stored = if has { kc::set(id, &Value::Object(sec.clone()).to_string()) } else { kc::delete(id) };
         // keep the fallback file in sync (only ever used where SECRET_FALLBACK is set: the iOS Simulator)
         if SECRET_FALLBACK.get().is_some() {
             let mut all = Self::fallback_read();

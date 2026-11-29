@@ -632,7 +632,7 @@ impl Conns {
         // validate credentials before connecting
         let key = if method == "key" {
             let path = server["privateKeyPath"].as_str().filter(|s| !s.is_empty()).ok_or_else(|| anyhow!("No private key file selected"))?;
-            let path = if let Some(rest) = path.strip_prefix("~") { format!("{}{}", dirs::home_dir().unwrap_or_default().display(), rest) } else { path.to_string() };
+            let path = self.store.resolve_key_path(path).ok_or_else(|| anyhow!("Invalid private key path"))?;
             let pass = server["passphrase"].as_str().map(String::from).or(password.clone());
             match load_secret_key(&path, pass.as_deref()) {
                 Ok(k) => Some(k),

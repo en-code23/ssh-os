@@ -83,6 +83,10 @@ export const api = {
     set: (cmds: QuickCommand[]): Promise<void> => c('commands:set', cmds),
   },
   pickKey: (): Promise<string | null> => c('dialog:pickKey'),
+  keys: {
+    /** new ed25519 key in the app data folder; path is `app:keys/…` */
+    generate: (name: string, comment: string): Promise<{ path: string; publicKey: string }> => c('keys:generate', name, comment),
+  },
   copyText: (t: string): Promise<void> => c('clipboard:write', t),
   openExternal: (url: string): Promise<void> => c('shell:openExternal', url),
   update: {

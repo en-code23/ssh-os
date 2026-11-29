@@ -5136,7 +5136,7 @@ dependencies = [
 
 [[package]]
 name = "ssh-os"
-version = "2.6.5"
+version = "2.6.6"
 dependencies = [
  "anyhow",
  "apple-native-keyring-store",
@@ -5144,7 +5144,9 @@ dependencies = [
  "dirs",
  "futures",
  "keyring",
+ "keyring-core",
  "objc2",
+ "rand",
  "reqwest",
  "russh",
  "russh-sftp",

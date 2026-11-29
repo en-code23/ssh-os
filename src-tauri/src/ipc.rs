@@ -274,6 +274,32 @@ async fn dispatch(app: &AppHandle, st: &AppState, ch: &str, a: &[Value]) -> Resu
             store.set("quickCommands", a.first().cloned().unwrap_or(json!([])));
             Value::Null
         }
+        "keys:generate" => {
+            // ed25519 key made on this device; stored in the app data folder (0600)
+            let id: String = s(a, 0).chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(64).collect();
+            if id.is_empty() {
+                bail!("invalid key name")
+            }
+            let mut key = russh::keys::PrivateKey::random(&mut rand::rng(), russh::keys::Algorithm::Ed25519).map_err(|e| anyhow!("{e}"))?;
+            key.set_comment(s(a, 1).chars().filter(|c| !c.is_control()).take(80).collect::<String>());
+            let dir = store.data_dir().join("keys");
+            std::fs::create_dir_all(&dir)?;
+            let file = dir.join(format!("{id}_ed25519"));
+            let pem = key.to_openssh(russh::keys::ssh_key::LineEnding::LF).map_err(|e| anyhow!("{e}"))?;
+            {
+                use std::io::Write;
+                let mut o = std::fs::OpenOptions::new();
+                o.write(true).create(true).truncate(true);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+                    o.mode(0o600);
+                    let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+                }
+                o.open(&file)?.write_all(pem.as_bytes())?;
+            }
+            json!({ "path": format!("app:keys/{id}_ed25519"), "publicKey": key.public_key().to_openssh().map_err(|e| anyhow!("{e}"))? })
+        }
         "dialog:pickKey" => {
             let start = dirs::home_dir().map(|h| h.join(".ssh")).unwrap_or_default();
             json!(app.dialog().file().set_directory(start).set_title("Choose Key").blocking_pick_file().and_then(|f| f.into_path().ok()).map(|p| p.display().to_string()))

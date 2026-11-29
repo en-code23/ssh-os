@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Download, FolderOpen, Globe, HardDrive, Plus, Search, Server, Terminal as TermIcon, Activity, Trash2, Pickaxe } from 'lucide-react'
+import { Download, FolderOpen, Globe, HardDrive, KeyRound, Plus, Search, Server, Terminal as TermIcon, Activity, Trash2, Pickaxe, Copy } from 'lucide-react'
 import type { ServerConfig } from '../../../shared/types'
-import { api } from '../lib/api'
+import { api, shq } from '../lib/api'
 import { confirm, disconnectServer, ensureConnected, refreshServers, toast, updateWindow, useStore, Win } from '../lib/store'
 import { Toolbar } from '../components/Window'
 import { Segmented, Spinner, useMenu } from '../components/ui'
@@ -179,6 +179,44 @@ function ServerForm({ server, onSaved, onDelete }: { server: ServerConfig | null
   const conn = useStore((s) => (server ? s.conns[server.id] : undefined))
   const set = (p: Partial<ServerConfig> & { clearPassword?: boolean }) => setF((x) => ({ ...x, ...p }))
   const isNew = !server
+  const [keyBusy, setKeyBusy] = useState(false)
+  const [newPub, setNewPub] = useState('')
+
+  /** Makes an SSH key on this device. If the server is connected, it is added to the server's
+   *  authorized_keys and the server switches to it, so the password is never needed again. */
+  const createKey = async () => {
+    const ua = navigator.userAgent
+    const device = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iPad' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : 'device'
+    const connected = !!server && conn?.status === 'connected' && server.protocol === 'ssh'
+    if (connected && !(await confirm(
+      'Log in with a key from this device?',
+      `SSH OS creates a key that stays on this ${device} and adds its public part to ~/.ssh/authorized_keys of ${server!.username}@${server!.host}. After that, this ${device} logs in without the password. You can remove the key on the server at any time.`,
+      'Create Key',
+    ))) return
+    setKeyBusy(true)
+    try {
+      const name = (server?.id ?? f.id ?? Math.random().toString(36).slice(2)).replace(/[^a-zA-Z0-9-]/g, '')
+      const k = await api.keys.generate(name, `ssh-os-${device.toLowerCase()}-${new Date().toISOString().slice(0, 10)}`)
+      if (!connected) {
+        set({ authMethod: 'key', privateKeyPath: k.path, passphrase: '' })
+        setNewPub(k.publicKey)
+        toast({ title: 'Key created', body: 'Add the public key below to ~/.ssh/authorized_keys on the server, then save.', kind: 'success' })
+        return
+      }
+      const r = await api.exec(server!.id, `umask 077; mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && { grep -qxF ${shq(k.publicKey)} ~/.ssh/authorized_keys || printf '%s\n' ${shq(k.publicKey)} >> ~/.ssh/authorized_keys; } && echo SSHOS_OK`)
+      if (!r.stdout.includes('SSHOS_OK')) throw new Error((r.stderr || r.stdout).trim() || 'Could not add the key to the server')
+      const cfg = { ...f, authMethod: 'key' as const, privateKeyPath: k.path, passphrase: '' }
+      await api.servers.test(cfg)
+      setF(cfg)
+      await api.servers.save({ ...cfg, name: cfg.name?.trim() || cfg.host })
+      await refreshServers()
+      toast({ title: 'Key login is on', body: `This ${device} now logs in to ${server!.name} with its own key.`, kind: 'success' })
+    } catch (e: any) {
+      toast({ title: 'Could not set up the key', body: e.message === 'NEED_PASSWORD' ? 'The server did not accept the key.' : e.message, kind: 'error' })
+    } finally {
+      setKeyBusy(false)
+    }
+  }
 
   const valid = !!f.host?.trim() && (f.protocol !== 'ssh' || !!f.username?.trim())
 
@@ -307,15 +345,41 @@ function ServerForm({ server, onSaved, onDelete }: { server: ServerConfig | null
           </div>
         </div>
       )}
+      {f.protocol === 'ssh' && f.authMethod === 'password' && !isNew && server?.protocol === 'ssh' && conn?.status === 'connected' && (
+        <div className="form-row">
+          <label />
+          <div>
+            <button className="btn" disabled={keyBusy} onClick={createKey}>{keyBusy ? <Spinner size={12} /> : <KeyRound size={12} />} Log In with a Key Instead…</button>
+            <div className="small muted" style={{ marginTop: 4 }}>Creates a key on this device and adds it to the server, so you never type the password again.</div>
+          </div>
+        </div>
+      )}
       {f.protocol === 'ssh' && f.authMethod === 'key' && (
         <>
           <div className="form-row">
             <label>Private Key</label>
             <div className="row">
-              <input className="input mono" placeholder="~/.ssh/id_ed25519" value={f.privateKeyPath ?? ''} onChange={(e) => set({ privateKeyPath: e.target.value })} />
-              <button className="btn" onClick={async () => { const p = await api.pickKey(); if (p) set({ privateKeyPath: p }) }}>Choose…</button>
+              {f.privateKeyPath?.startsWith('app:') ? (
+                <span className="grow small" style={{ display: 'flex', alignItems: 'center', gap: 6 }}><KeyRound size={13} style={{ color: 'var(--accent)' }} /> Key created on this device</span>
+              ) : (
+                <input className="input mono" placeholder="~/.ssh/id_ed25519" value={f.privateKeyPath ?? ''} onChange={(e) => set({ privateKeyPath: e.target.value })} />
+              )}
+              {!/iPhone|iPad/.test(navigator.userAgent) && <button className="btn" onClick={async () => { const p = await api.pickKey(); if (p) set({ privateKeyPath: p }) }}>Choose…</button>}
+              <button className="btn" disabled={keyBusy} onClick={createKey} title="Make a new key on this device">{keyBusy ? <Spinner size={12} /> : <KeyRound size={12} />} Create New</button>
             </div>
           </div>
+          {newPub && (
+            <div className="form-row">
+              <label>Public Key</label>
+              <div>
+                <textarea className="input mono" readOnly rows={3} style={{ width: '100%', fontSize: 11, resize: 'none' }} value={newPub} onFocus={(e) => e.currentTarget.select()} />
+                <div className="row" style={{ gap: 8, marginTop: 4 }}>
+                  <button className="btn" onClick={() => api.copyText(newPub).then(() => toast({ title: 'Copied', kind: 'success' }))}><Copy size={12} /> Copy</button>
+                  <span className="small muted">Add this line to ~/.ssh/authorized_keys on the server. Easier: connect with the password first and use “Log In with a Key Instead”.</span>
+                </div>
+              </div>
+            </div>
+          )}
           <div className="form-row">
             <label>Passphrase</label>
             <input className="input" type="password" placeholder={server?.hasPassphrase ? '•••••••• (saved)' : 'Optional'} value={f.passphrase ?? ''} onChange={(e) => set({ passphrase: e.target.value })} />
