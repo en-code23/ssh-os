@@ -64,7 +64,7 @@ function TermView({ tab, active, onTitle, onExit }: { tab: Tab; active: boolean;
 
   useEffect(() => {
     const t = new XTerm({
-      fontFamily: '"SF Mono", Menlo, Monaco, monospace',
+      fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--mono').trim() || 'Menlo, monospace',
       fontSize,
       cursorBlink: true,
       allowProposedApi: true,

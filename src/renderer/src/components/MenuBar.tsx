@@ -69,6 +69,7 @@ function TransfersPopover({ x, onClose }: { x: number; onClose: () => void }) {
 
 export function MenuBar() {
   const focusedApp = useStore((s) => s.windows.find((w) => w.id === s.focusedId)?.app)
+  const focusedServer = useStore((s) => s.windows.find((w) => w.id === s.focusedId)?.serverId)
   const servers = useStore((s) => s.servers)
   const conns = useStore((s) => s.conns)
   const activeServerId = useStore((s) => s.activeServerId)
@@ -84,7 +85,9 @@ export function MenuBar() {
     setMenu(menu?.key === key ? null : { key, x: r.left, items })
   }
 
-  const active = servers.find((s) => s.id === activeServerId && conns[s.id]?.status === 'connected')
+  // the focused window's server, else the chosen one, else any connected server
+  const isUp = (id?: string) => !!id && conns[id]?.status === 'connected'
+  const active = servers.find((s) => s.id === focusedServer && isUp(s.id)) ?? servers.find((s) => s.id === activeServerId && isUp(s.id)) ?? servers.find((s) => isUp(s.id))
   const connectedCount = servers.filter((s) => conns[s.id]?.status === 'connected').length
 
   const serverItems = (): MenuItem[] => [

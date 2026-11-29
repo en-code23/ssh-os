@@ -73,7 +73,8 @@ function parse(out: string, prev: React.MutableRefObject<{ idle: number; total: 
       const p = l.trim().split(/\s+/)
       const cmd = p.slice(7).join(' ')
       // comm is truncated to 15 chars; prefer the executable's basename when it extends comm
-      const exe = (p[7] ?? '').split('/').pop() ?? ''
+      // (process titles like "sshd-session: pi [priv]" end the name with a colon)
+      const exe = ((p[7] ?? '').split('/').pop() ?? '').replace(/:+$/, '')
       const name = exe.startsWith(p[6]) && exe.length > p[6].length ? exe : p[6]
       return { pid: +p[0], user: p[1], cpu: +p[2], mem: +p[3], rss: +p[4] * 1024, time: p[5], name, cmd }
     })
@@ -327,7 +328,7 @@ export function ActivityMonitor({ win }: { win: Win }) {
               <div className="small" style={{ lineHeight: 1.7 }}>
                 {tab === 'cpu' || tab === 'disk' ? (
                   <>
-                    <Stat label="CPU Usage" value={`${sample.cpu.toFixed(1)}%`} color="var(--red)" />
+                    <Stat label="CPU Usage" value={`${sample.cpu.toFixed(1)}%`} color={sample.cpu > 85 ? 'var(--red)' : sample.cpu > 50 ? 'var(--orange)' : undefined} />
                     <Stat label="Load Average" value={sample.load} />
                     <Stat label="Cores" value={cores ?? '-'} />
                     <Stat label="Processes" value={String(sample.procs.length)} />

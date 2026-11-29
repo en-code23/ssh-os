@@ -130,7 +130,7 @@ export function Websites({ win }: { win: Win }) {
 
 function SiteFavicon({ name }: { name: string }) {
   const hue = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)
-  return <div className="web-fav" style={{ background: `linear-gradient(135deg, hsl(${hue} 80% 62%), hsl(${(hue + 40) % 360} 75% 48%))` }}>{name.trim()[0]?.toUpperCase() ?? 'W'}</div>
+  return <div className="web-fav" style={{ background: `hsl(${hue} 62% 46%)` }}>{name.trim()[0]?.toUpperCase() ?? 'W'}</div>
 }
 
 // ---------------------------------------------------------------------------

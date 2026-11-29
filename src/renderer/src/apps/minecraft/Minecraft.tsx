@@ -202,11 +202,11 @@ export function McIcon({ software, size = 28 }: { software: string; size?: numbe
       style={{
         width: size, height: size, borderRadius: size * 0.22, flexShrink: 0,
         background: `linear-gradient(180deg, ${color} 0 38%, #7a5230 38% 100%)`,
-        boxShadow: 'inset 0 0 0 1px rgba(0,0,0,.15), inset 0 1px 0 rgba(255,255,255,.35)',
+        boxShadow: 'inset 0 0 0 1px rgba(0,0,0,.18)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }}
     >
-      <Pickaxe size={size * 0.55} color="#fff" strokeWidth={2.2} style={{ filter: 'drop-shadow(0 1px 1px rgba(0,0,0,.4))' }} />
+      <Pickaxe size={size * 0.55} color="#fff" strokeWidth={2.4} />
     </div>
   )
 }

@@ -1,5 +1,4 @@
 import { useEffect, useState, useRef } from 'react'
-import { HardDrive, Globe } from 'lucide-react'
 import {
   closeWindow, ensureConnected, focusWindow, init, minimizeWindow, toggleMaximize, updateSettings, useStore,
 } from '../lib/store'
@@ -168,20 +167,24 @@ export function Desktop() {
   )
 }
 
+/** A server on the desktop: a drive drawn like the app icons (white body, ink outline, coloured light). */
 export function DriveIcon({ color, ftp, size = 56 }: { color: string; ftp?: boolean; size?: number }) {
-  const Icon = ftp ? Globe : HardDrive
+  const ink = '#1d1b2f'
   return (
-    <div
-      style={{
-        width: size, height: size * 0.78, borderRadius: size * 0.16,
-        background: `linear-gradient(180deg, #f2f2f4, #c7c7cc)`,
-        boxShadow: '0 2px 6px rgba(0,0,0,.4), inset 0 1px 0 #fff',
-        display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative',
-      }}
-    >
-      <Icon size={size * 0.42} color="#6e6e73" strokeWidth={1.6} />
-      <div style={{ position: 'absolute', bottom: size * 0.09, right: size * 0.12, width: size * 0.1, height: size * 0.1, borderRadius: '50%', background: color, boxShadow: `0 0 6px ${color}` }} />
-    </div>
+    <svg width={size} height={size * 0.78} viewBox="0 0 100 78" style={{ display: 'block', filter: 'drop-shadow(0 2px 3px rgba(0,0,0,.35))' }} aria-hidden="true">
+      <rect x="5" y="5" width="90" height="68" rx="12" fill="#fff" stroke={ink} strokeWidth="6" />
+      <path d="M5 42h90" stroke={ink} strokeWidth="5" />
+      {ftp ? (
+        <g fill="none" stroke={ink} strokeWidth="4.5" strokeLinecap="round">
+          <circle cx="30" cy="24" r="9" />
+          <path d="M21 24h18M30 15c-4 5-4 13 0 18M30 15c4 5 4 13 0 18" />
+        </g>
+      ) : (
+        <path d="M20 24l7 5-7 5" fill="none" stroke={ink} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+      )}
+      <path d="M19 58h34" stroke={ink} strokeWidth="5" strokeLinecap="round" />
+      <circle cx="76" cy="58" r="6.5" fill={color} stroke={ink} strokeWidth="3.5" />
+    </svg>
   )
 }
 

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- SSH OS app icon (iOS, full bleed; iOS rounds the corners): a server as a drive on your desktop, with a prompt on its label -->
+  <rect width="1024" height="1024" fill="#2f55e4" />
+  <g transform="translate(512 512) scale(1.16) translate(-512 -512)" stroke="#1d1b2f" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="232" y="318" width="560" height="388" rx="52" fill="#ffffff" stroke-width="40" />
+    <path d="M232 520h560" stroke-width="34" />
+    <rect x="268" y="354" width="488" height="148" rx="22" fill="#ffc53d" stroke="none" />
+    <path d="M332 378l62 50-62 50" fill="none" stroke-width="38" />
+    <path d="M446 474h112" fill="none" stroke-width="38" />
+    <path d="M318 612h250" fill="none" stroke-width="34" />
+    <circle cx="690" cy="612" r="30" fill="#5ee089" stroke-width="18" />
+  </g>
+</svg>

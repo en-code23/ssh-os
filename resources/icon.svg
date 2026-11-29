@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- SSH OS app icon (macOS / Windows): a server as a drive on your desktop, with a prompt on its label -->
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#000" flood-opacity=".28" />
+    </filter>
+  </defs>
+  <g filter="url(#shadow)">
+    <path transform="translate(100 100) scale(8.24)" fill="#2f55e4" d="M50 0C77.6 0 84.6 1.2 90.6 9.4C98.8 15.4 100 22.4 100 50C100 77.6 98.8 84.6 90.6 90.6C84.6 98.8 77.6 100 50 100C22.4 100 15.4 98.8 9.4 90.6C1.2 84.6 0 77.6 0 50C0 22.4 1.2 15.4 9.4 9.4C15.4 1.2 22.4 0 50 0Z" />
+  </g>
+  <path transform="translate(100 100) scale(8.24)" fill="none" stroke="#000" stroke-opacity=".16" stroke-width=".25" d="M50 0C77.6 0 84.6 1.2 90.6 9.4C98.8 15.4 100 22.4 100 50C100 77.6 98.8 84.6 90.6 90.6C84.6 98.8 77.6 100 50 100C22.4 100 15.4 98.8 9.4 90.6C1.2 84.6 0 77.6 0 50C0 22.4 1.2 15.4 9.4 9.4C15.4 1.2 22.4 0 50 0Z" />
+  <g stroke="#1d1b2f" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="232" y="318" width="560" height="388" rx="52" fill="#ffffff" stroke-width="40" />
+    <path d="M232 520h560" stroke-width="34" />
+    <rect x="268" y="354" width="488" height="148" rx="22" fill="#ffc53d" stroke="none" />
+    <path d="M332 378l62 50-62 50" fill="none" stroke-width="38" />
+    <path d="M446 474h112" fill="none" stroke-width="38" />
+    <path d="M318 612h250" fill="none" stroke-width="34" />
+    <circle cx="690" cy="612" r="30" fill="#5ee089" stroke-width="18" />
+  </g>
+</svg>
