@@ -37,11 +37,13 @@ fn default_commands() -> Value {
 
 impl Store {
     pub fn load(dir: PathBuf) -> Self {
-        // iOS/iPadOS: where secrets go if the Keychain refuses them (see set_secret)
         // The iOS Simulator has no usable Keychain for unsigned builds, so it keeps secrets in a
         // sandbox file instead. Real devices always use the Keychain (no plaintext fallback).
         #[cfg(all(target_os = "ios", any(target_abi = "sim", target_arch = "x86_64")))]
         let _ = SECRET_FALLBACK.set(dir.join("secrets.json"));
+        // On devices, never keep a plaintext secrets file around (e.g. left over from a 2.6.1 build).
+        #[cfg(all(target_os = "ios", not(any(target_abi = "sim", target_arch = "x86_64"))))]
+        let _ = std::fs::remove_file(dir.join("secrets.json"));
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join("ssh-os.json");
         let mut data: Value = std::fs::read_to_string(&path)
