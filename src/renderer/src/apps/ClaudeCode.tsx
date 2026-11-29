@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Download, FolderOpen, LogIn, LogOut, Pencil, Play, Plus, RefreshCw, Trash2, UserRound } from 'lucide-react'
 import { api, shq } from '../lib/api'
 import { confirm, ensureConnected, prompt, toast, useStore, Win } from '../lib/store'
@@ -37,8 +37,9 @@ const SHELL_BLOCK = `# >>> SSH OS: Claude Code account >>>
 [ -f "$HOME/.sshos/claude/active" ] && { _sshos_cc=$(cat "$HOME/.sshos/claude/active"); [ -n "$_sshos_cc" ] && export CLAUDE_CONFIG_DIR="$_sshos_cc"; unset _sshos_cc; }
 # <<< SSH OS: Claude Code account <<<`
 
-/** `CLAUDE_CONFIG_DIR=… ` prefix for an account ('' for the default one) */
-const envFor = (a: Account) => (a.dir ? `CLAUDE_CONFIG_DIR=${shq(a.dir)} ` : '')
+/** Environment prefix for an account. The default one clears CLAUDE_CONFIG_DIR, which login shells
+ *  export for the active account, so it really uses ~/.claude. */
+const envFor = (a: Account) => (a.dir ? `CLAUDE_CONFIG_DIR=${shq(a.dir)} ` : 'env -u CLAUDE_CONFIG_DIR ')
 
 export function ClaudeCode({ win }: { win: Win }) {
   const servers = useStore((s) => s.servers)
@@ -79,8 +80,8 @@ cat ${BASE}/accounts.json 2>/dev/null; echo '@@'; cat ${BASE}/active 2>/dev/null
     if (path) loadStatuses(list, path)
   }
 
-  const loadStatuses = async (list: Account[], path = st?.path ?? '') => {
-    setAstatus(Object.fromEntries(list.map((a) => [a.id, 'loading'])))
+  const loadStatuses = async (list: Account[], path = st?.path ?? '', quiet = false) => {
+    if (!quiet) setAstatus(Object.fromEntries(list.map((a) => [a.id, 'loading'])))
     const r = await exec(list.map((a) => `echo "@@${a.id}"; ${envFor(a)}${shq(path)} auth status --json 2>/dev/null | head -c 4000`).join('\n'), 60000)
     const next: Record<string, AccountStatus> = {}
     for (const part of r.stdout.split('@@').slice(1)) {
@@ -97,7 +98,52 @@ cat ${BASE}/accounts.json 2>/dev/null; echo '@@'; cat ${BASE}/active 2>/dev/null
       }
     }
     setAstatus(next)
+    return next
   }
+
+  // Re-check sign-in by itself: while a sign-in is in progress, and whenever the window gets focus again.
+  const [waitingFor, setWaitingFor] = useState<string | null>(null)
+  const lastCheck = useRef(0)
+  const latest = useRef({ accounts, path: st?.path ?? '' })
+  latest.current = { accounts, path: st?.path ?? '' }
+  useEffect(() => {
+    if (!waitingFor) return
+    let stop = false
+    const started = Date.now()
+    const tick = async () => {
+      if (stop) return
+      const { accounts: list, path } = latest.current
+      if (list && path) {
+        const next = await loadStatuses(list, path, true).catch(() => undefined)
+        if (next?.[waitingFor]?.loggedIn) {
+          const a = list.find((x) => x.id === waitingFor)
+          toast({ title: `Signed in${a ? ` to “${a.name}”` : ''}`, body: next[waitingFor].email, kind: 'success' })
+          setWaitingFor(null)
+          return
+        }
+      }
+      if (Date.now() - started > 10 * 60_000) return setWaitingFor(null)
+      setTimeout(tick, 4000)
+    }
+    const t = setTimeout(tick, 4000)
+    return () => { stop = true; clearTimeout(t) }
+  }, [waitingFor]) // eslint-disable-line
+  useEffect(() => {
+    const onFocus = () => {
+      const { accounts: list, path } = latest.current
+      if (list && path && connected) loadStatuses(list, path, true).catch(() => {})
+    }
+    window.addEventListener('focus', onFocus)
+    window.addEventListener('pointerdown', onFocusOnce)
+    function onFocusOnce(e: Event) {
+      // focusing this app window inside SSH OS (e.g. coming back from the Terminal tab)
+      if ((e.target as HTMLElement)?.closest?.(`[data-win="${win.id}"]`) && Date.now() - lastCheck.current > 5000) {
+        lastCheck.current = Date.now()
+        onFocus()
+      }
+    }
+    return () => { window.removeEventListener('focus', onFocus); window.removeEventListener('pointerdown', onFocusOnce) }
+  }, [connected]) // eslint-disable-line
 
   useEffect(() => { if (hostId && !connected) ensureConnected(hostId) }, [hostId]) // eslint-disable-line
   useEffect(() => { refresh() }, [hostId, connected]) // eslint-disable-line
@@ -175,7 +221,8 @@ done; echo ok`)
   const signIn = (a: Account, console = false) => {
     if (!hostId || !st?.path) return
     launch('terminal', { serverId: hostId, forceNew: true, props: { command: `${envFor(a)}${shq(st.path)} auth login${console ? ' --console' : ''}; echo; echo "You can close this tab now."` } })
-    toast({ title: `Signing in to “${a.name}”`, body: 'Follow the steps in the Terminal, then press the refresh button here.' })
+    toast({ title: `Signing in to “${a.name}”`, body: 'Follow the steps in the Terminal. This window updates by itself when you are signed in.' })
+    setWaitingFor(a.id)
   }
 
   const signOut = async (a: Account) => {
