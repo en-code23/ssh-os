@@ -802,6 +802,7 @@ function SettingsTab({ onDelete }: { onDelete: () => void }) {
         <button className="btn primary" disabled={!dirty.length} onClick={save}>Save</button>
       </div>
       <div className="grow scroll pad" style={{ maxWidth: 860, width: '100%', margin: '0 auto' }}>
+        {match('ssc', 'Only new characters can join', 'fresh characters server-side characters register login inventory') && <FreshCharactersSection />}
         {TR_GROUPS.map((g) => {
           const defs = TR_PROPS.filter((p) => p.group === g && match(p.key, p.label, p.help))
           if (!defs.length) return null
@@ -844,6 +845,83 @@ function SettingsTab({ onDelete }: { onDelete: () => void }) {
         )}
       </div>
     </>
+  )
+}
+
+// TShock server-side characters: inventories live on the server, so everyone starts with a new character.
+const SSC_FILE = 'tshock/sscconfig.json'
+/** TShock's own defaults (it only fills these in when it creates the file itself). */
+const SSC_DEFAULTS = {
+  Enabled: false,
+  ServerSideCharacterSave: 5,
+  LogonDiscardThreshold: 250,
+  StartingHealth: 100,
+  StartingMana: 20,
+  StartingInventory: [
+    { netID: -15, prefix: 0, stack: 1 },
+    { netID: -13, prefix: 0, stack: 1 },
+    { netID: -16, prefix: 0, stack: 1 },
+  ],
+  WarnPlayersAboutBypassPermission: true,
+  KeepPlayerAppearance: false,
+}
+
+function FreshCharactersSection() {
+  const { srv, reload } = useTrCtx()
+  const tshock = srv.config.software === 'tshock'
+  const path = `${srv.dir}/${SSC_FILE}`
+  const [on, setOn] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const read = async () => {
+    const t = await api.fs.readText(srv.hostId, path).catch(() => '')
+    try { setOn(!!JSON.parse(t)?.Settings?.Enabled) } catch { setOn(false) }
+  }
+  useEffect(() => { if (tshock) read() }, [srv.dir, tshock]) // eslint-disable-line
+
+  const toggle = async (v: boolean) => {
+    if (v && !(await confirm(
+      'Only allow new characters?',
+      'Characters are then stored on the server. Everyone starts with a fresh character (100 health, 20 mana, copper tools) no matter which character they join with, and must /register or /login before they can play. Admins in the superadmin group keep their own characters.',
+      'Turn On',
+    ))) return
+    setBusy(true)
+    try {
+      const t = await api.fs.readText(srv.hostId, path).catch(() => '')
+      let j: { Settings?: Record<string, unknown> } = {}
+      if (t.trim()) {
+        try { j = JSON.parse(t) } catch { throw new Error(`${SSC_FILE} is not valid JSON. Fix it with Edit as Text first.`) }
+      }
+      const settings = j.Settings && typeof j.Settings === 'object' ? j.Settings : { ...SSC_DEFAULTS }
+      j.Settings = { ...settings, Enabled: v }
+      await run(srv.hostId, `mkdir -p ${shq(srv.dir + '/tshock')}`)
+      await api.fs.writeText(srv.hostId, path, JSON.stringify(j, null, 2) + '\n')
+      setOn(v)
+      if (srv.running && !srv.external && (await confirm('Restart the server now?', 'The change applies after a restart.', 'Restart'))) {
+        const r = await ctl(srv.hostId, srv.dir, 'restart')
+        if (r.code !== 0) throw new Error((r.stdout + r.stderr).trim().slice(-400) || 'Restart failed')
+        toast({ title: v ? 'New characters only: on' : 'New characters only: off', kind: 'success' })
+        reload()
+      } else {
+        toast({ title: v ? 'New characters only: on' : 'New characters only: off', body: srv.running ? 'Restart the server to apply.' : 'Applies when the server starts.', kind: 'success' })
+      }
+    } catch (e) {
+      toast({ title: 'Could not change the setting', body: String((e as Error).message || e), kind: 'error' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Section title="Characters">
+      <Row
+        label="Only new characters can join"
+        help={'Uses TShock server-side characters: inventories, health and mana are stored on the server instead of on the player\'s PC, so characters brought from single player or other servers cannot be used here.\n\nPlayers must /register once and /login after that. Their progress on this server is kept.\n\nStarting items and stats can be changed in tshock/sscconfig.json.'}
+        sub={tshock ? 'Everyone starts with a fresh character; items from other worlds cannot be brought in.' : 'Needs TShock. The official server cannot do this.'}
+      >
+        {tshock ? (on === null ? <Spinner size={14} /> : <Switch on={on} onChange={(v) => { if (!busy) toggle(v) }} />) : <Switch on={false} onChange={() => {}} />}
+      </Row>
+    </Section>
   )
 }
 
