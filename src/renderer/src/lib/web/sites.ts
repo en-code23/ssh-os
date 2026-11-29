@@ -27,7 +27,25 @@ export interface Site {
   dir: string
   created: number
 }
-export interface OtherSite { hosts: string[]; kind: string }
+/** A site configured directly in the main Caddyfile (not created by SSH OS). */
+export interface OtherSite {
+  /** valid domain names of the block; the first one is used as its id */
+  hosts: string[]
+  domain: string
+  /** line of the block in the Caddyfile */
+  line: number
+  /** local ports it reverse-proxies to */
+  ports: number[]
+  /** folders it serves files from */
+  roots: string[]
+  /** has a `log` directive, so visits show up in the journal */
+  log: boolean
+  /** folder guessed from the app on the port / the served folder */
+  detectedFolder?: string
+  /** set by the user in SSH OS */
+  name?: string
+  folder?: string
+}
 export interface WebEnv {
   caddy: string
   caddyVersion: string
@@ -103,12 +121,94 @@ const JOURNAL = (since: string) => `( journalctl -u caddy --since ${shq(since)} 
 
 // ------------------------------------------------------------------ sites
 
+/** Parses the site blocks of the main Caddyfile (brace depth, ignoring comments and quoted text). */
+const CADDY_BLOCKS_PY = String.raw`
+import re
+def strip(l):
+    out = []; q = False
+    for i, ch in enumerate(l):
+        if ch == '"' and (i == 0 or l[i-1] != "\\"): q = not q
+        if ch == "#" and not q and (i == 0 or l[i-1].isspace()): break
+        if not q: out.append(ch)
+    return "".join(out)
+def blocks(lines):
+    res = []; depth = 0; cur = None
+    for n, raw in enumerate(lines):
+        l = strip(raw); s = l.strip(); starting = False
+        if depth == 0 and cur is None and s.endswith("{") and raw[:1] not in (" ", "\t"):
+            head = s[:-1].strip()
+            if head and not head.startswith("("):
+                cur = {"head": head, "start": n, "body": []}; starting = True
+        elif cur is not None and s:
+            cur["body"].append(s)
+        depth += l.count("{") - l.count("}")
+        if depth <= 0:
+            depth = 0
+            if cur is not None and not starting:
+                cur["end"] = n; res.append(cur); cur = None
+    return res
+DOM = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$", re.I)
+def hosts_of(head):
+    out = []
+    for h in re.split(r"[\s,]+", head):
+        h = re.sub(r"^https?://", "", h).split("/")[0]
+        h = re.sub(r":\d+$", "", h).lower()
+        if DOM.match(h) and h not in out: out.append(h)
+    return out
+`
+
+const LIST_OTHER_PY = (mine: string[]) => `python3 -c ${shq(CADDY_BLOCKS_PY + String.raw`
+import sys, json, os, subprocess
+mine = set(json.loads(sys.argv[1]))
+try: lines = open("/etc/caddy/Caddyfile", encoding="utf-8", errors="replace").read().split("\n")
+except OSError: lines = []
+try: meta = json.load(open(os.path.expanduser("~/.sshos/websites/external.json")))
+except Exception: meta = {}
+if not isinstance(meta, dict): meta = {}
+def cwd_on(port):
+    try:
+        out = subprocess.run(["ss", "-ltnpH", "sport = :%d" % port], capture_output=True, text=True, timeout=5).stdout
+        for pid in re.findall(r"pid=(\d+)", out):
+            try:
+                d = os.readlink("/proc/%s/cwd" % pid)
+                if d and d != "/": return d
+            except OSError: pass
+    except Exception: pass
+    return None
+res = []
+for b in blocks(lines):
+    hs = hosts_of(b["head"])
+    if not hs or any(h in mine for h in hs): continue
+    ports, roots, log = [], [], False
+    for l in b["body"]:
+        t = l.split()
+        if not t: continue
+        if t[0] in ("log", "log{") : log = True
+        if t[0] == "reverse_proxy":
+            for tok in t[1:]:
+                m = re.match(r"^(?:https?://)?(?:127\.0\.0\.1|localhost|\[::1\]|0\.0\.0\.0)?:(\d{1,5})$", tok)
+                if m and int(m.group(1)) not in ports: ports.append(int(m.group(1)))
+        if t[0] == "root":
+            r = [x for x in t[1:] if x.startswith("/")]
+            if r and r[-1] not in roots: roots.append(r[-1])
+    det = None
+    for p in ports:
+        det = cwd_on(p)
+        if det: break
+    if not det and roots:
+        r = roots[0].rstrip("/")
+        det = os.path.dirname(r) if os.path.basename(r) in ("dist", "public", "build", "out", "www", "html", "site", "_site") else r
+    m = meta.get(hs[0]) if isinstance(meta.get(hs[0]), dict) else {}
+    res.append({"hosts": hs, "domain": hs[0], "line": b["start"] + 1, "ports": ports, "roots": roots, "log": log,
+                "detectedFolder": det, "name": m.get("name") if isinstance(m.get("name"), str) else None,
+                "folder": m.get("folder") if isinstance(m.get("folder"), str) else None})
+print(json.dumps(res))
+`)} ${shq(JSON.stringify(mine))}`
+
 export async function listSites(hostId: string, root: string): Promise<{ sites: Site[]; other: OtherSite[] }> {
-  const r = await run(hostId, `for f in ${shq(root)}/*/${CONF_JSON}; do [ -f "$f" ] && { echo "@@$(dirname "$f")"; cat "$f"; }; done; echo '@@@OTHER'
-cat ${CADDY_FILE} 2>/dev/null | grep -vE '^\\s*#' | grep -E '\\{\\s*$' | grep -vE '^\\s' | sed 's/{\\s*$//'`)
-  const [mine, other] = r.stdout.split('@@@OTHER')
+  const r = await run(hostId, `for f in ${shq(root)}/*/${CONF_JSON}; do [ -f "$f" ] && { echo "@@$(dirname "$f")"; cat "$f"; }; done; true`)
   const sites: Site[] = []
-  for (const part of mine.split('@@').slice(1)) {
+  for (const part of r.stdout.split('@@').slice(1)) {
     const nl = part.indexOf('\n')
     const dir = part.slice(0, nl).trim()
     try {
@@ -116,10 +216,76 @@ cat ${CADDY_FILE} 2>/dev/null | grep -vE '^\\s*#' | grep -E '\\{\\s*$' | grep -v
       if (site) sites.push(site)
     } catch { /* broken file: skip */ }
   }
-  const mineHosts = new Set(sites.map((s) => s.domain))
-  const others: OtherSite[] = other.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => ({ hosts: l.split(/[\s,]+/).filter(Boolean), kind: 'Caddyfile' }))
-    .filter((o) => o.hosts.some((h) => validDomain(h.replace(/^https?:\/\//, ''))) && !o.hosts.some((h) => mineHosts.has(h)))
-  return { sites: sites.sort((a, b) => b.created - a.created), other: others }
+  let other: OtherSite[] = []
+  try {
+    const o = await run(hostId, LIST_OTHER_PY(sites.map((s) => s.domain)), 30000)
+    const raw = JSON.parse(o.stdout.trim().split('\n').pop() || '[]')
+    other = (Array.isArray(raw) ? raw : []).map((x: any): OtherSite | null => {
+      const hosts = (Array.isArray(x.hosts) ? x.hosts : []).filter((h: unknown) => typeof h === 'string' && validDomain(h))
+      if (!hosts.length) return null
+      const path = (v: unknown) => (typeof v === 'string' && v.startsWith('/') && !/[\0\n]/.test(v) ? v : undefined)
+      return {
+        hosts, domain: hosts[0], line: +x.line || 0,
+        ports: (Array.isArray(x.ports) ? x.ports : []).filter((p: unknown) => Number.isInteger(p) && (p as number) > 0 && (p as number) < 65536),
+        roots: (Array.isArray(x.roots) ? x.roots : []).map(path).filter(Boolean) as string[],
+        log: !!x.log, detectedFolder: path(x.detectedFolder),
+        name: typeof x.name === 'string' ? x.name.slice(0, 80) : undefined, folder: path(x.folder),
+      }
+    }).filter((x: OtherSite | null): x is OtherSite => !!x)
+  } catch { /* no python3 or unreadable Caddyfile */ }
+  return { sites: sites.sort((a, b) => b.created - a.created), other }
+}
+
+/** Name and folder the user gave a Caddyfile site (kept in ~/.sshos/websites/external.json). */
+export async function saveOtherMeta(hostId: string, home: string, domain: string, meta: { name?: string; folder?: string }) {
+  const file = `${home}/.sshos/websites/external.json`
+  await run(hostId, `mkdir -p ${shq(home + '/.sshos/websites')}`)
+  let all: Record<string, unknown> = {}
+  try { all = JSON.parse(await api.fs.readText(hostId, file)) } catch { /* first time */ }
+  if (!all || typeof all !== 'object' || Array.isArray(all)) all = {}
+  all[domain] = { name: meta.name?.trim() || undefined, folder: meta.folder?.trim() || undefined }
+  await api.fs.writeText(hostId, file, JSON.stringify(all, null, 2) + '\n')
+}
+
+/**
+ * Terminal command (sudo) that adds `log { format json }` to one site block of the main Caddyfile,
+ * so its visits show up in the statistics. The new file is checked with `caddy adapt` first, a
+ * backup is kept and the old file comes back if Caddy refuses to reload.
+ */
+export function enableLogCommand(domain: string) {
+  if (!validDomain(domain)) throw new Error('invalid domain')
+  const py = CADDY_BLOCKS_PY + String.raw`
+import sys
+p, host = sys.argv[1], sys.argv[2]
+lines = open(p, encoding="utf-8").read().split("\n")
+for b in blocks(lines):
+    if host in hosts_of(b["head"]):
+        if any(l.split()[0] in ("log", "log{") for l in b["body"] if l.split()):
+            sys.stderr.write("Logging is already on for " + host + "\n"); sys.exit(3)
+        if lines[b["end"]].strip() != "}":
+            sys.stderr.write("Could not safely edit the block of " + host + "; add a log line by hand.\n"); sys.exit(4)
+        ind = "\t"
+        for l in lines[b["start"] + 1:b["end"]]:
+            if l.strip(): ind = l[:len(l) - len(l.lstrip())] or "\t"; break
+        lines[b["end"]:b["end"]] = ["", ind + "# visitor statistics (added by SSH OS)", ind + "log {", ind * 2 + "format json", ind + "}"]
+        sys.stdout.write("\n".join(lines)); sys.exit(0)
+sys.stderr.write("No block for " + host + " in " + p + "\n"); sys.exit(2)
+`
+  const d = shq(domain)
+  // subshell: the Terminal types this into the login shell, which must survive an error
+  return '(' + [
+    `set -e`,
+    `T=$(mktemp)`,
+    `python3 -c ${shq(py)} ${CADDY_FILE} ${d} > "$T"`,
+    `caddy adapt --config "$T" --adapter caddyfile >/dev/null`,
+    `echo "SSH OS turns on visitor statistics for "${d}". You'll be asked for your password."`,
+    `sudo cp -p ${CADDY_FILE} ${CADDY_FILE}.before-sshos-log`,
+    `sudo cp "$T" ${CADDY_FILE}`,
+    `rm -f "$T"`,
+    `RL() { caddy reload --config ${CADDY_FILE} --adapter caddyfile >/dev/null 2>&1 || sudo systemctl reload caddy; }`,
+    `if ! RL; then sudo cp -p ${CADDY_FILE}.before-sshos-log ${CADDY_FILE}; RL || true; echo "Caddy did not accept it; the previous Caddyfile is back."; exit 1; fi`,
+    `echo; echo "Done. Statistics start with the next visitor. Go back to SSH OS and press Refresh."`,
+  ].join('; ') + ')'
 }
 
 /**

@@ -10,7 +10,7 @@ import { Toolbar } from '../components/Window'
 import { Row, Section } from './minecraft/common'
 import { launch } from './launch'
 import {
-  CLAUDE_ENV, claudeSessions, createSite, deleteSite, listSites, needsSetup, probe, setupCommand, siteStats, slugify, updateSite, validDomain, webEnv,
+  CADDY_FILE, CLAUDE_ENV, claudeSessions, createSite, deleteSite, enableLogCommand, listSites, needsSetup, probe, saveOtherMeta, setupCommand, siteStats, slugify, updateSite, validDomain, webEnv,
   type ClaudeSession, type OtherSite, type Site, type SiteStats, type SiteType, type WebEnv,
 } from '../lib/web/sites'
 
@@ -43,7 +43,7 @@ export function Websites({ win }: { win: Win }) {
       const l = await listSites(hostId, e.root)
       setSites(l.sites)
       setOther(l.other)
-      setSel((s) => s ?? l.sites[0]?.slug ?? null)
+      setSel((s) => s ?? l.sites[0]?.slug ?? (l.other[0] ? 'ext:' + l.other[0].domain : null))
     } catch (e: any) {
       setError(e.message)
     }
@@ -52,6 +52,7 @@ export function Websites({ win }: { win: Win }) {
   useEffect(() => { setEnv(null); setSites(null); setSel(null); load() }, [hostId, connected]) // eslint-disable-line
 
   const site = sites?.find((s) => s.slug === sel) ?? null
+  const ext = other.find((o) => 'ext:' + o.domain === sel) ?? null
   const ready = env && env.caddy && !needsSetup(env)
 
   return (
@@ -99,16 +100,19 @@ export function Websites({ win }: { win: Win }) {
               <>
                 <div className="small muted" style={{ margin: '12px 6px 6px' }}>Other sites on this server</div>
                 {other.map((o) => (
-                  <div key={o.hosts.join()} className="web-item muted" title="Configured in /etc/caddy/Caddyfile" onClick={() => api.openExternal(`https://${o.hosts.find((h) => !h.startsWith(':'))?.replace(/^https?:\/\//, '')}`)}>
-                    <Globe size={16} style={{ flexShrink: 0, opacity: 0.6 }} />
-                    <div className="web-item-sub" style={{ fontSize: 12 }}>{o.hosts.join(', ')}</div>
+                  <div key={o.domain} className={`web-item ${sel === 'ext:' + o.domain ? 'on' : ''}`} title={`Configured in ${CADDY_FILE} (line ${o.line})`} onClick={() => setSel('ext:' + o.domain)}>
+                    <SiteFavicon name={o.name || o.domain} />
+                    <div style={{ minWidth: 0 }}>
+                      <div className="web-item-title">{o.name || o.domain}</div>
+                      <div className="web-item-sub">{o.name ? o.domain : o.hosts.length > 1 ? `+ ${o.hosts.slice(1).join(', ')}` : describeOther(o)}</div>
+                    </div>
                   </div>
                 ))}
               </>
             )}
           </aside>
           <section className="grow scroll" style={{ minWidth: 0 }}>
-            {site ? <SiteView key={site.slug} hostId={hostId} env={env} site={site} onChanged={load} onDeleted={() => { setSel(null); load() }} /> : (
+            {site ? <SiteView key={site.slug} hostId={hostId} env={env} site={site} onChanged={load} onDeleted={() => { setSel(null); load() }} /> : ext ? <OtherSiteView key={ext.domain} hostId={hostId} env={env} site={ext} onChanged={load} /> : (
               <div className="empty">
                 <Globe size={36} style={{ opacity: 0.4 }} />
                 <h3>Create your first website</h3>
@@ -268,18 +272,18 @@ function SiteView({ hostId, env, site, onChanged, onDeleted }: { hostId: string;
       <div className="mc-tabs" style={{ marginBottom: 14, padding: 0 }}>
         {(['Statistics', 'Sessions', 'Settings'] as const).map((t) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}
       </div>
-      {tab === 'Statistics' && <StatsView hostId={hostId} site={site} />}
-      {tab === 'Sessions' && <SessionsView hostId={hostId} site={site} />}
+      {tab === 'Statistics' && <StatsView hostId={hostId} domains={[site.domain]} />}
+      {tab === 'Sessions' && <SessionsView hostId={hostId} dir={site.dir} />}
       {tab === 'Settings' && <SettingsView hostId={hostId} env={env} site={site} onChanged={onChanged} onDeleted={onDeleted} />}
     </div>
   )
 }
 
-function StatsView({ hostId, site }: { hostId: string; site: Site }) {
+function StatsView({ hostId, domains }: { hostId: string; domains: string[] }) {
   const [days, setDays] = useState(14)
   const [st, setSt] = useState<SiteStats | null | 'error'>(null)
-  const load = () => { setSt(null); siteStats(hostId, [site.domain], days).then(setSt).catch(() => setSt('error')) }
-  useEffect(load, [days, site.domain]) // eslint-disable-line
+  const load = () => { setSt(null); siteStats(hostId, domains, days).then(setSt).catch(() => setSt('error')) }
+  useEffect(load, [days, domains.join()]) // eslint-disable-line
   if (st === null) return <div className="empty"><Spinner size={20} /></div>
   if (st === 'error') return <div className="empty">Could not read the statistics. <button className="btn" onClick={load}>Try again</button></div>
   const max = Math.max(1, ...st.days.map((d) => d.visitors))
@@ -298,7 +302,7 @@ function StatsView({ hostId, site }: { hostId: string; site: Site }) {
         <Stat label="Errors" value={fmtNum(st.total.errors)} sub={st.total.requests ? `${((st.total.errors / st.total.requests) * 100).toFixed(1)}% of requests` : ''} warn={st.total.errors > 0} />
       </div>
       {empty ? (
-        <div className="card small muted" style={{ marginTop: 12, lineHeight: 1.6 }}>No visits recorded yet. Statistics start when the first visitor arrives (SSH OS reads Caddy's access log for {site.domain}).</div>
+        <div className="card small muted" style={{ marginTop: 12, lineHeight: 1.6 }}>No visits recorded yet. Statistics start when the first visitor arrives (SSH OS reads Caddy's access log for {domains.join(', ')}).</div>
       ) : (
         <>
           {days > 1 && (
@@ -348,11 +352,11 @@ const TopList = ({ title, items, empty }: { title: string; items: [string, numbe
   )
 }
 
-function SessionsView({ hostId, site }: { hostId: string; site: Site }) {
+function SessionsView({ hostId, dir }: { hostId: string; dir: string }) {
   const [sessions, setSessions] = useState<ClaudeSession[] | null>(null)
-  const load = () => claudeSessions(hostId, site.dir).then(setSessions).catch(() => setSessions([]))
-  useEffect(() => { load() }, [site.dir]) // eslint-disable-line
-  const claude = (args: string) => launch('terminal', { serverId: hostId, forceNew: true, props: { cwd: site.dir, command: `${CLAUDE_ENV} "$CL"${args ? ' ' + args : ''}` } })
+  const load = () => claudeSessions(hostId, dir).then(setSessions).catch(() => setSessions([]))
+  useEffect(() => { load() }, [dir]) // eslint-disable-line
+  const claude = (args: string) => launch('terminal', { serverId: hostId, forceNew: true, props: { cwd: dir, command: `${CLAUDE_ENV} "$CL"${args ? ' ' + args : ''}` } })
   return (
     <>
       <Section title="Claude Code" help="Runs in this website's folder with your active Claude Code account (switch accounts in the Claude Code app)." right={<button className="tb-btn" title="Refresh" onClick={load}><RefreshCw size={12} /></button>}>
@@ -374,7 +378,7 @@ function SessionsView({ hostId, site }: { hostId: string; site: Site }) {
       </Section>
       <Section title="Codex" help="OpenAI's coding agent in the chat window, starting in this folder. Earlier Codex chats are listed in its sidebar.">
         <Row label="Chat with Codex about this website">
-          <button className="btn" onClick={() => launch('codex', { serverId: hostId, forceNew: true, props: { folder: site.dir } })}><Bot size={12} /> Open in Codex</button>
+          <button className="btn" onClick={() => launch('codex', { serverId: hostId, forceNew: true, props: { folder: dir } })}><Bot size={12} /> Open in Codex</button>
         </Row>
       </Section>
       <Section title="Ideas">
@@ -384,6 +388,110 @@ function SessionsView({ hostId, site }: { hostId: string; site: Site }) {
             <button className="btn" onClick={() => claude(shq(p))}><Wand2 size={12} /> Ask Claude</button>
           </div>
         ))}
+      </Section>
+    </>
+  )
+}
+
+// --------------------------------------------------------------------------- sites from the Caddyfile
+
+function describeOther(o: OtherSite) {
+  const p = o.ports.length ? `forwards to port${o.ports.length > 1 ? 's' : ''} ${o.ports.join(', ')}` : ''
+  const r = o.roots.length ? `serves ${o.roots.join(', ')}` : ''
+  return [p, r].filter(Boolean).join(' · ') || 'custom Caddy config'
+}
+
+function OtherSiteView({ hostId, env, site, onChanged }: { hostId: string; env: WebEnv; site: OtherSite; onChanged: () => void }) {
+  const [tab, setTab] = useState<'Statistics' | 'Sessions' | 'Settings'>('Statistics')
+  const [status, setStatus] = useState<{ code: number; dns: string; ip: string } | null>(null)
+  const url = `https://${site.domain}`
+  const name = site.name || site.domain
+  const dir = site.folder || site.detectedFolder
+  useEffect(() => { probe(hostId, site.domain).then(setStatus).catch(() => {}) }, [site.domain]) // eslint-disable-line
+  const live = status && status.code > 0 && status.code < 500
+  return (
+    <div className="pad" style={{ maxWidth: 900, margin: '0 auto' }}>
+      <div className="row" style={{ gap: 14, marginBottom: 14 }}>
+        <SiteFavicon name={name} />
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="row" style={{ gap: 8 }}>
+            <b style={{ fontSize: 18 }}>{name}</b>
+            {!status ? <Spinner size={11} /> : live
+              ? <span className="badge" style={{ color: 'var(--green)' }}><Lock size={9} /> Online</span>
+              : <span className="badge" style={{ color: 'var(--orange)' }} title={`HTTPS answered ${status.code || 'nothing'}`}>{status.dns && status.dns !== env.ip ? 'DNS not pointing here' : 'Not reachable'}</span>}
+            <span className="badge" title={`Configured in ${CADDY_FILE}, line ${site.line}`}>Caddyfile</span>
+          </div>
+          <div className="small muted">
+            {site.hosts.map((h, i) => <span key={h}>{i > 0 && ', '}<a href="#" onClick={(e) => { e.preventDefault(); api.openExternal(`https://${h}`) }}>{h}</a></span>)}
+            {' · '}{describeOther(site)}{dir && <> · <span className="mono">{dir}</span></>}
+          </div>
+        </div>
+        <button className="btn" onClick={() => api.openExternal(url)}><ExternalLink size={12} /> Open</button>
+        {dir && <button className="btn" onClick={() => launch('finder', { serverId: hostId, forceNew: true, props: { path: dir } })}><FolderOpen size={12} /> Files</button>}
+      </div>
+      <div className="mc-tabs" style={{ marginBottom: 14, padding: 0 }}>
+        {(['Statistics', 'Sessions', 'Settings'] as const).map((t) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}
+      </div>
+      {tab === 'Statistics' && (site.log ? <StatsView hostId={hostId} domains={site.hosts} /> : (
+        <div className="card" style={{ lineHeight: 1.6 }}>
+          <div className="row" style={{ gap: 10, marginBottom: 6 }}><BarChart3 size={18} style={{ color: 'var(--accent)' }} /><b>Statistics are off for this site</b></div>
+          <div className="small muted">
+            Caddy only records visits for sites with access logging. SSH OS can add a <span className="mono">log</span> line to this site's block in {CADDY_FILE} (line {site.line}).
+            The new config is checked before it is used, a backup is kept ({CADDY_FILE}.before-sshos-log), and nothing else changes. You'll type your password once.
+          </div>
+          <div className="row" style={{ justifyContent: 'flex-end', gap: 8, marginTop: 10 }}>
+            <button className="btn" onClick={onChanged}><RefreshCw size={12} /> I've Done It</button>
+            <button className="btn primary" onClick={() => launch('terminal', { serverId: hostId, forceNew: true, props: { command: enableLogCommand(site.domain) } })}><SquareTerminal size={12} /> Turn On Statistics in Terminal</button>
+          </div>
+        </div>
+      ))}
+      {tab === 'Sessions' && (dir ? <SessionsView hostId={hostId} dir={dir} /> : (
+        <div className="card small muted" style={{ lineHeight: 1.6 }}>
+          SSH OS couldn't tell where this website's files are. Set its folder in Settings to start Claude Code or Codex there.
+          <div className="row" style={{ justifyContent: 'flex-end', marginTop: 8 }}><button className="btn" onClick={() => setTab('Settings')}>Open Settings</button></div>
+        </div>
+      ))}
+      {tab === 'Settings' && <OtherSettingsView hostId={hostId} env={env} site={site} onChanged={onChanged} />}
+    </div>
+  )
+}
+
+function OtherSettingsView({ hostId, env, site, onChanged }: { hostId: string; env: WebEnv; site: OtherSite; onChanged: () => void }) {
+  const [name, setName] = useState(site.name ?? '')
+  const [folder, setFolder] = useState(site.folder ?? '')
+  const [busy, setBusy] = useState(false)
+  const changed = name !== (site.name ?? '') || folder !== (site.folder ?? '')
+  const save = async () => {
+    const f = folder.trim()
+    if (f && (!f.startsWith('/') || /[\0\n]/.test(f))) return toast({ title: 'The folder must be a full path (starting with /)', kind: 'error' })
+    setBusy(true)
+    try {
+      if (f) {
+        const r = await api.exec(hostId, `[ -d ${shq(f)} ] && echo yes`)
+        if (r.stdout.trim() !== 'yes') { setBusy(false); return toast({ title: `${f} doesn't exist on the server`, kind: 'error' }) }
+      }
+      await saveOtherMeta(hostId, env.home, site.domain, { name, folder: f })
+      toast({ title: 'Saved', kind: 'success' })
+      onChanged()
+    } catch (e: any) {
+      toast({ title: 'Could not save', body: e.message, kind: 'error' })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      <Section title="Website" help="Only used by SSH OS; the Caddy config is not changed.">
+        <Row label="Name"><input className="input" style={{ width: 260 }} placeholder={site.domain} value={name} onChange={(e) => setName(e.target.value)} /></Row>
+        <Row label="Folder" sub={site.detectedFolder ? <>Found: <span className="mono">{site.detectedFolder}</span>{site.ports.length ? ' (where the app on the port runs)' : ''}</> : 'Where the website’s files or app code live (used for Files, Claude Code and Codex).'}>
+          <input className="input mono" style={{ width: 300 }} placeholder={site.detectedFolder ?? '/srv/my-site'} value={folder} onChange={(e) => setFolder(e.target.value)} />
+        </Row>
+        <div className="row" style={{ justifyContent: 'flex-end', padding: '8px 0' }}><button className="btn primary" disabled={!changed || busy} onClick={save}>{busy ? <Spinner size={12} /> : <Settings2 size={12} />} Save</button></div>
+      </Section>
+      <Section title="Caddy" help="SSH OS doesn't edit this file (except when you turn on statistics). Changing it needs sudo.">
+        <Row label={<span className="mono small">{CADDY_FILE}</span>} sub={`Line ${site.line}: ${site.hosts.join(', ')}`}>
+          <button className="btn" onClick={() => openInEditor(hostId, CADDY_FILE)}><Code2 size={12} /> View</button>
+        </Row>
       </Section>
     </>
   )
