@@ -5,10 +5,33 @@ interface McState {
   /** detected servers per SSH host */
   servers: Record<string, McServer[]>
   scanning: Record<string, boolean>
-  /** extra folders added by hand, per host (persisted in localStorage) */
+  /** server folders the user hid from the list, per host (persisted in localStorage) */
+  hidden: Record<string, string[]>
 }
 
-export const useMc = create<McState>(() => ({ servers: {}, scanning: {} }))
+function loadHidden(): Record<string, string[]> {
+  try {
+    const v = JSON.parse(localStorage.getItem('mc:hidden') || '{}')
+    return v && typeof v === 'object' ? v : {}
+  } catch {
+    return {}
+  }
+}
+
+export const useMc = create<McState>(() => ({ servers: {}, scanning: {}, hidden: loadHidden() }))
+
+/** Hide a server from the list (or show it again). Only changes this app's view; the server keeps running. */
+export function setHidden(hostId: string, dir: string, hide: boolean) {
+  const cur = useMc.getState().hidden
+  const l = (cur[hostId] ?? []).filter((d) => d !== dir)
+  const hidden = { ...cur, [hostId]: hide ? [...l, dir] : l }
+  useMc.setState({ hidden })
+  try { localStorage.setItem('mc:hidden', JSON.stringify(hidden)) } catch { /* ignore */ }
+}
+
+export function isHidden(hostId: string, dir: string, st = useMc.getState()) {
+  return (st.hidden[hostId] ?? []).includes(dir)
+}
 
 function extraDirs(hostId: string): string[] {
   try {

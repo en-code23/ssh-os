@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import { api, shq } from '../../lib/api'
 import { confirm, ensureConnected, prompt, toast, updateWindow, useStore, Win } from '../../lib/store'
-import { useMc, scanHost, refreshDirs, addExtraDir, removeExtraDir } from '../../lib/mc/store'
+import { useMc, scanHost, refreshDirs, addExtraDir, removeExtraDir, setHidden } from '../../lib/mc/store'
 import { ctl, defaultConfig, describeSchedule, MC_DIR, McConfig, McServer, removeCron, run, saveConfig, SLP_PY, writeManagement } from '../../lib/mc/server'
 import { serializeProps } from '../../lib/mc/properties'
 import { DuplicateSheet, duplicateScript, type DuplicateOptions } from './Duplicate'
@@ -30,6 +30,9 @@ export function Minecraft({ win }: { win: Win }) {
   const conns = useStore((s) => s.conns)
   const mc = useMc((s) => s.servers)
   const scanning = useMc((s) => s.scanning)
+  const hidden = useMc((s) => s.hidden)
+  const [showHidden, setShowHidden] = useState(false)
+  const isHid = (hostId: string, dir: string) => (hidden[hostId] ?? []).includes(dir)
   const [sel, setSel] = useState<Sel>(win.props.create ? { new: true, hostId: win.props.hostId } : null)
   const [tab, setTab] = useState<Tab>('Overview')
   const menu = useMenu()
@@ -41,7 +44,7 @@ export function Minecraft({ win }: { win: Win }) {
   useEffect(() => {
     if (sel) return
     for (const h of connectedHosts) {
-      const first = mc[h.id]?.[0]
+      const first = mc[h.id]?.find((s) => !isHid(h.id, s.dir))
       if (first) return setSel({ hostId: h.id, dir: first.dir })
     }
   }, [mc, connectedHosts.length]) // eslint-disable-line
@@ -96,17 +99,28 @@ export function Minecraft({ win }: { win: Win }) {
                   </button>
                 </span>
               </div>
-              {(mc[h.id] ?? []).map((s) => {
+              {(mc[h.id] ?? []).filter((s) => showHidden || !isHid(h.id, s.dir)).map((s) => {
                 const active = current?.dir === s.dir && current?.hostId === s.hostId
+                const hid = isHid(h.id, s.dir)
                 return (
                   <div
                     key={s.dir}
                     className={`sb-item ${active ? 'active' : ''}`}
-                    style={{ height: 40 }}
+                    style={{ height: 40, opacity: hid ? 0.5 : undefined }}
+                    title={hid ? 'Hidden from the list' : undefined}
                     onClick={() => setSel({ hostId: h.id, dir: s.dir })}
                     onContextMenu={(e) =>
                       menu.open(e, [
                         { label: 'Open in Finder', onClick: () => launch('finder', { serverId: h.id, forceNew: true, props: { path: s.dir } }) },
+                        hid
+                          ? { label: 'Show in List', onClick: () => setHidden(h.id, s.dir, false) }
+                          : {
+                              label: 'Hide from List',
+                              onClick: () => {
+                                setHidden(h.id, s.dir, true)
+                                if (active && !showHidden) setSel(null)
+                              },
+                            },
                         { label: 'Remove from List', onClick: () => { removeExtraDir(h.id, s.dir); scanHost(h.id) } },
                       ])
                     }
@@ -123,6 +137,14 @@ export function Minecraft({ win }: { win: Win }) {
                 )
               })}
               {!scanning[h.id] && (mc[h.id] ?? []).length === 0 && <div className="small muted" style={{ padding: '2px 10px 6px' }}>No servers found</div>}
+              {(() => {
+                const n = (mc[h.id] ?? []).filter((s) => isHid(h.id, s.dir)).length
+                return n > 0 ? (
+                  <div className="small muted" style={{ padding: '2px 10px 6px', cursor: 'pointer' }} onClick={() => setShowHidden((v) => !v)}>
+                    {showHidden ? 'Hide hidden servers' : `${n} hidden — Show`}
+                  </div>
+                ) : null
+              })()}
             </div>
           ))}
           {sshHosts.filter((h) => conns[h.id]?.status !== 'connected').length > 0 && (
