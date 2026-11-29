@@ -1,7 +1,7 @@
 {
   "name": "ssh-os",
   "productName": "SSH OS",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "description": "A macOS-style desktop for managing your servers over SSH, SFTP and FTP (Tauri). Based on cube-ssh.",
   "license": "MIT",
   "private": true,
@@ -10,7 +10,9 @@
     "dev:web": "vite",
     "build:web": "vite build",
     "build": "tauri build",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "tauri": "tauri",
+    "ios:build": "PATH=\"$HOME/.cargo/bin:$PATH\" tauri ios build"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4",

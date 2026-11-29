@@ -192,6 +192,7 @@ async fn dispatch(app: &AppHandle, st: &AppState, ch: &str, a: &[Value]) -> Resu
             json!(true)
         }
         "fs:download" | "fs:downloadTo" => {
+            #[cfg(desktop)]
             let dir = if ch == "fs:downloadTo" {
                 match app.dialog().file().set_title("Download Here").blocking_pick_folder().and_then(|f| f.into_path().ok()) {
                     Some(d) => d,
@@ -200,7 +201,11 @@ async fn dispatch(app: &AppHandle, st: &AppState, ch: &str, a: &[Value]) -> Resu
             } else {
                 dirs::download_dir().unwrap_or_else(std::env::temp_dir)
             };
+            // iOS/iPadOS: the app's Documents folder, which the Files app shows under "SSH OS"
+            #[cfg(mobile)]
+            let dir = app.path().document_dir().unwrap_or_else(|_| std::env::temp_dir());
             let outs = st.transfers.download(conns, &s(a, 0), items(a.get(1).unwrap_or(&Value::Null)), dir).await?;
+            #[cfg(desktop)]
             if let Some(first) = outs.first() {
                 let _ = app.opener().reveal_item_in_dir(first);
             }
@@ -332,8 +337,17 @@ async fn dispatch(app: &AppHandle, st: &AppState, ch: &str, a: &[Value]) -> Resu
         }
         #[cfg(debug_assertions)]
         "debug:log" => {
-            println!("[selftest] {}", a.iter().map(|v| v.as_str().map(String::from).unwrap_or_else(|| v.to_string())).collect::<Vec<_>>().join(" "));
+            let line = a.iter().map(|v| v.as_str().map(String::from).unwrap_or_else(|| v.to_string())).collect::<Vec<_>>().join(" ");
+            println!("[selftest] {line}");
             let _ = std::io::Write::flush(&mut std::io::stdout());
+            // iOS: stdout isn't visible, so the self-test log also goes to Documents/selftest.log
+            #[cfg(mobile)]
+            if let Ok(d) = app.path().document_dir() {
+                use std::io::Write as _;
+                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(d.join("selftest.log")) {
+                    let _ = writeln!(f, "[selftest] {line}");
+                }
+            }
             Value::Null
         }
         #[cfg(debug_assertions)]

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { HardDrive, Globe } from 'lucide-react'
 import {
   closeWindow, ensureConnected, focusWindow, init, minimizeWindow, toggleMaximize, updateSettings, useStore,
@@ -6,6 +6,8 @@ import {
 import { Window, requestClose, sendWinAction } from './Window'
 import { MenuBar } from './MenuBar'
 import { Dock } from './Dock'
+import { PhoneHome } from './PhoneHome'
+import { usePhone, usePhoneNav } from '../lib/platform'
 import { Overlays } from './Overlays'
 import { launch } from '../apps/launch'
 import { useMenu } from './ui'
@@ -60,6 +62,9 @@ function handleAction(action: string) {
 }
 
 export function Desktop() {
+  const phone = usePhone()
+  const phoneHome = usePhoneNav((s) => s.home)
+  const focusedId = useStore((s) => s.focusedId)
   const [ready, setReady] = useState(false)
   const windows = useStore((s) => s.windows)
   const wallpaper = useStore((s) => s.settings.wallpaper)
@@ -85,6 +90,30 @@ export function Desktop() {
   }, [servers]) // eslint-disable-line
 
   const connected = servers.filter((s) => conns[s.id]?.status === 'connected')
+
+  // phone: opening or switching to an app brings it in front of the home screen
+  const winCount = windows.length
+  const prevCount = useRef(winCount)
+  useEffect(() => {
+    if (!phone) return
+    if (winCount > prevCount.current) usePhoneNav.getState().setHome(false)
+    if (winCount === 0) usePhoneNav.getState().setHome(true)
+    prevCount.current = winCount
+  }, [winCount, focusedId, phone])
+
+  if (phone) {
+    return (
+      <div className={`desktop phone ${phoneHome ? 'phone-at-home' : ''}`} onContextMenu={(e) => e.preventDefault()}>
+        <div className={`wallpaper wp-${wallpaper}`} />
+        {phoneHome && <PhoneHome />}
+        {windows.map((w) => (
+          <Window key={w.id} win={w} />
+        ))}
+        <Overlays />
+        {menu.el}
+      </div>
+    )
+  }
 
   return (
     <div className="desktop" onContextMenu={(e) => e.preventDefault()}>

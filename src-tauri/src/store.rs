@@ -2,6 +2,9 @@
 //! file in the app data dir. Passwords/passphrases live in the OS keychain.
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
+
+/// iOS only: secrets file used when the Keychain is unavailable
+static SECRET_FALLBACK: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 use std::sync::Mutex;
 
 /// Keychain service name. Debug builds with SSHOS_TEST_PROFILE use a separate one so
@@ -34,6 +37,9 @@ fn default_commands() -> Value {
 
 impl Store {
     pub fn load(dir: PathBuf) -> Self {
+        // iOS/iPadOS: where secrets go if the Keychain refuses them (see set_secret)
+        #[cfg(mobile)]
+        let _ = SECRET_FALLBACK.set(dir.join("secrets.json"));
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join("ssh-os.json");
         let mut data: Value = std::fs::read_to_string(&path)
@@ -80,6 +86,22 @@ impl Store {
     }
 
     // ---------------- secrets ----------------
+    /// iOS fallback: a file inside the app's own sandbox (encrypted by iOS Data Protection),
+    /// used only when the Keychain refuses to store a secret (e.g. unsigned simulator builds).
+    fn fallback_read() -> Value {
+        SECRET_FALLBACK.get().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| json!({}))
+    }
+    fn fallback_write(all: &Value) {
+        if let Some(f) = SECRET_FALLBACK.get() {
+            let _ = std::fs::write(f, all.to_string());
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(f, std::fs::Permissions::from_mode(0o600));
+            }
+        }
+    }
+
     /// Debug test profile: secrets in a scratch file next to the test data, never the keychain
     /// (rebuilt debug binaries would otherwise trigger keychain permission prompts).
     fn test_secrets_file() -> Option<PathBuf> {
@@ -100,6 +122,7 @@ impl Store {
             .and_then(|e| e.get_password().ok())
             .and_then(|s| serde_json::from_str::<Value>(&s).ok())
             .and_then(|v| v.as_object().cloned())
+            .or_else(|| Self::fallback_read()[id].as_object().cloned())
             .unwrap_or_default()
     }
 
@@ -111,12 +134,23 @@ impl Store {
             let _ = std::fs::write(f, all.to_string());
             return;
         }
-        if let Ok(e) = keyring::Entry::new(keyring_service(), id) {
-            if has {
-                let _ = e.set_password(&Value::Object(sec.clone()).to_string());
-            } else {
+        let stored = match keyring::Entry::new(keyring_service(), id) {
+            Ok(e) if has => e.set_password(&Value::Object(sec.clone()).to_string()).is_ok(),
+            Ok(e) => {
                 let _ = e.delete_credential();
+                true
             }
+            Err(_) => false,
+        };
+        // keep the fallback file in sync (only ever used where SECRET_FALLBACK is set: iOS)
+        if SECRET_FALLBACK.get().is_some() {
+            let mut all = Self::fallback_read();
+            if has && !stored {
+                all[id] = Value::Object(sec.clone());
+            } else if let Some(o) = all.as_object_mut() {
+                o.remove(id);
+            }
+            Self::fallback_write(&all);
         }
     }
 

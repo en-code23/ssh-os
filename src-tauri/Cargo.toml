@@ -1,6 +1,6 @@
 [package]
 name = "ssh-os"
-version = "2.6.0"
+version = "2.6.1"
 description = "A macOS-style desktop for your servers"
 edition = "2021"
 license = "MIT"
@@ -41,3 +41,8 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+# iOS/iPadOS: the Keychain store needs its "protected" (data protection keychain) mode there
+[target.'cfg(target_os = "ios")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["protected"] }
+objc2 = "0.6"

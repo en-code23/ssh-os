@@ -5,17 +5,22 @@ mod transfers;
 mod updater;
 
 use std::sync::Arc;
+#[cfg(desktop)]
 use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
+#[cfg_attr(mobile, allow(unused_imports))]
 use tauri::{Emitter, Manager, RunEvent};
 
+#[cfg(desktop)]
 const IS_MAC: bool = cfg!(target_os = "macos");
 
 /// mac accelerator vs Windows/Linux accelerator (avoids shell keys like Ctrl+W/K/R in the terminal)
+#[cfg(desktop)]
 fn acc(mac: &str, other: &str) -> Option<String> {
     let a = if IS_MAC { mac } else { other };
     (!a.is_empty()).then(|| a.to_string())
 }
 
+#[cfg(desktop)]
 fn build_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let item = |id: &str, label: &str, a: Option<String>| MenuItem::with_id(app, id, label, true, a.as_deref());
     let app_menu = Submenu::with_items(
@@ -136,14 +141,40 @@ pub fn run() {
                 store: store.clone(),
             };
             app.manage(state);
-            app.set_menu(build_menu(&handle)?)?;
-            app.on_menu_event(|app, ev| {
-                let _ = app.emit("menu", ev.id().as_ref());
-            });
+            // the menu bar exists on desktop only (iOS/iPadOS have none)
+            #[cfg(desktop)]
+            {
+                app.set_menu(build_menu(&handle)?)?;
+                app.on_menu_event(|app, ev| {
+                    let _ = app.emit("menu", ev.id().as_ref());
+                });
+            }
             ipc::apply_theme(&handle, store.get("settings")["appearance"].as_str().unwrap_or("auto"));
+            // iOS/iPadOS: let the page cover the whole screen (the UI pads itself with
+            // env(safe-area-inset-*)) instead of WebKit shrinking it to the safe area.
+            #[cfg(target_os = "ios")]
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.with_webview(|wv| unsafe {
+                    use objc2::{msg_send, runtime::AnyObject};
+                    let web = wv.inner() as *mut AnyObject;
+                    if !web.is_null() {
+                        let scroll: *mut AnyObject = msg_send![web, scrollView];
+                        if !scroll.is_null() {
+                            // UIScrollViewContentInsetAdjustmentNever = 2
+                            let _: () = msg_send![scroll, setContentInsetAdjustmentBehavior: 2isize];
+                            let _: () = msg_send![scroll, setBounces: false];
+                        }
+                    }
+                });
+            }
             // Debug builds only: run a JS self-test inside the real app (used by CI/dev checks).
+            // iOS: the test script is placed in the app's Documents folder (debug builds only)
+            #[cfg(all(debug_assertions, mobile))]
+            let mobile_test = app.path().document_dir().ok().map(|d| d.join("selftest.js")).filter(|p| p.exists());
+            #[cfg(not(all(debug_assertions, mobile)))]
+            let mobile_test: Option<std::path::PathBuf> = None;
             #[cfg(debug_assertions)]
-            if let Ok(p) = std::env::var("SSHOS_SELFTEST") {
+            if let Some(p) = std::env::var("SSHOS_SELFTEST").ok().map(std::path::PathBuf::from).or(mobile_test) {
                 let js = std::fs::read_to_string(p)?;
                 if let Some(w) = app.get_webview_window("main") {
                     std::thread::spawn(move || {
@@ -152,7 +183,7 @@ pub fn run() {
                     });
                 }
             }
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(all(desktop, not(target_os = "macos")))]
             if let Some(w) = app.get_webview_window("main") {
                 // custom window controls are drawn by the UI
                 let _ = w.set_decorations(false);

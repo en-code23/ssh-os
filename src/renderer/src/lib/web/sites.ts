@@ -112,8 +112,8 @@ cat ${CADDY_FILE} 2>/dev/null | grep -vE '^\\s*#' | grep -E '\\{\\s*$' | grep -v
     const nl = part.indexOf('\n')
     const dir = part.slice(0, nl).trim()
     try {
-      const j = JSON.parse(part.slice(nl + 1))
-      sites.push({ publicDir: 'public', type: 'static', ...j, dir, slug: dir.split('/').pop()! })
+      const site = sanitizeSite(JSON.parse(part.slice(nl + 1)), dir)
+      if (site) sites.push(site)
     } catch { /* broken file: skip */ }
   }
   const mineHosts = new Set(sites.map((s) => s.domain))
@@ -122,7 +122,27 @@ cat ${CADDY_FILE} 2>/dev/null | grep -vE '^\\s*#' | grep -E '\\{\\s*$' | grep -v
   return { sites: sites.sort((a, b) => b.created - a.created), other: others }
 }
 
+/**
+ * Site settings come from a file inside the site folder, which agents and other tools can write
+ * to: only accept values that are safe to put into a shell command or the Caddy config.
+ */
+export function sanitizeSite(j: any, dir: string): Site | null {
+  const slug = dir.split('/').pop() ?? ''
+  if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(slug) || !/^\/[A-Za-z0-9._/-]+$/.test(dir)) return null
+  const domain = String(j?.domain ?? '').trim().toLowerCase()
+  if (!validDomain(domain)) return null
+  const type: SiteType = j?.type === 'proxy' ? 'proxy' : 'static'
+  const port = Number.isInteger(j?.port) && j.port > 0 && j.port < 65536 ? j.port : undefined
+  if (type === 'proxy' && !port) return null
+  const publicDir = /^[A-Za-z0-9._-]{1,64}$/.test(String(j?.publicDir ?? 'public')) && !String(j?.publicDir).includes('..') ? String(j?.publicDir ?? 'public') : 'public'
+  return { slug, dir, domain, type, port, publicDir, name: String(j?.name ?? slug).replace(/[\r\n]/g, ' ').slice(0, 60) || slug, created: Number(j?.created) || 0 }
+}
+
 export function caddyBlock(s: Site) {
+  // never write anything into the Caddy config that didn't pass validation
+  const v = sanitizeSite(s, s.dir)
+  if (!v) throw new Error('The website settings are not valid (domain, port or folder).')
+  s = { ...v, name: s.name.replace(/[\r\n#{}]/g, ' ') }
   const body = s.type === 'proxy'
     ? `\treverse_proxy 127.0.0.1:${s.port}`
     : `\troot * ${s.dir}/${s.publicDir}\n\tfile_server`
@@ -193,18 +213,22 @@ export async function createSite(hostId: string, root: string, s: Omit<Site, 'di
   const exists = await run(hostId, `[ -e ${shq(dir)} ] && echo EXISTS; true`)
   if (exists.stdout.includes('EXISTS')) return { log: `The folder ${dir} already exists.` }
   const site: Site = { slug: s.slug, name: s.name, domain: s.domain.trim().toLowerCase(), type: s.type, port: s.port, publicDir: 'public', dir, created: Date.now() }
+  let block: string
+  try { block = caddyBlock(site) } catch (e: any) { return { log: e.message } }
   await run(hostId, `mkdir -p ${shq(dir + '/public')} && chmod 755 ${shq(dir)} ${shq(dir + '/public')}`)
   if (s.type === 'static' && s.starter) await api.fs.writeText(hostId, `${dir}/public/index.html`, STARTER_HTML(s.name))
   await api.fs.writeText(hostId, `${dir}/${CONF_JSON}`, JSON.stringify({ name: site.name, domain: site.domain, type: site.type, port: site.port, publicDir: site.publicDir, created: site.created }, null, 2))
   await run(hostId, `cd ${shq(dir)} && [ -d .git ] || (command -v git >/dev/null && git init -q && printf '.sshos-site.json\\n' > .gitignore); true`)
-  const a = await applyCaddy(hostId, site.slug, caddyBlock(site))
+  const a = await applyCaddy(hostId, site.slug, block)
   if (!a.ok) return { log: a.log || 'Caddy did not accept the configuration.' }
   return { site, log: '' }
 }
 
 export async function updateSite(hostId: string, site: Site) {
   // apply first: the site's own settings only change once Caddy accepted the new config
-  const r = await applyCaddy(hostId, site.slug, caddyBlock(site))
+  let block: string
+  try { block = caddyBlock(site) } catch (e: any) { return { ok: false, log: e.message } }
+  const r = await applyCaddy(hostId, site.slug, block)
   if (r.ok) await api.fs.writeText(hostId, `${site.dir}/${CONF_JSON}`, JSON.stringify({ name: site.name, domain: site.domain, type: site.type, port: site.port, publicDir: site.publicDir, created: site.created }, null, 2))
   return r
 }
@@ -218,7 +242,8 @@ export async function deleteSite(hostId: string, site: Site, deleteFiles: boolea
 
 /** Is the site reachable over HTTPS (checked from the server)? */
 export async function probe(hostId: string, domain: string): Promise<{ code: number; dns: string; ip: string }> {
-  const r = await run(hostId, `getent ahostsv4 ${shq(domain)} | head -1 | cut -d' ' -f1; echo '@@'; curl -s -o /dev/null -w '%{http_code}' --max-time 12 https://${domain}/ 2>/dev/null; echo '@@'; (curl -4 -fsS --max-time 5 https://api.ipify.org 2>/dev/null || hostname -I | cut -d' ' -f1)`, 30000)
+  if (!validDomain(domain)) return { code: 0, dns: '', ip: '' }
+  const r = await run(hostId, `getent ahostsv4 ${shq(domain)} | head -1 | cut -d' ' -f1; echo '@@'; curl -s -o /dev/null -w '%{http_code}' --max-time 12 ${shq(`https://${domain}/`)} 2>/dev/null; echo '@@'; (curl -4 -fsS --max-time 5 https://api.ipify.org 2>/dev/null || hostname -I | cut -d' ' -f1)`, 30000)
   const [dns, code, ip] = r.stdout.split('@@').map((x) => x.trim())
   return { dns, code: parseInt(code) || 0, ip }
 }

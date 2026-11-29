@@ -629,3 +629,73 @@ mark { background: color-mix(in srgb, var(--yellow) 60%, transparent); color: in
 .web-bar-label { position: absolute; bottom: -16px; font-size: 9.5px; color: var(--text-3); }
 .web-top { position: relative; display: flex; justify-content: space-between; gap: 8px; padding: 4px 6px; margin: 2px 0; border-radius: 5px; overflow: hidden; }
 .web-top-bar { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 5px; }
+
+/* ---------------- iPhone: home screen + full-screen apps ---------------- */
+.desktop.phone { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+.phone-home {
+  position: absolute; inset: 0; overflow-y: auto; z-index: 1;
+  padding: calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 118px);
+  display: flex; flex-direction: column; gap: 16px; color: #fff;
+}
+.phone-greeting { padding: 4px 4px 0; text-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.phone-date { font-size: 15px; font-weight: 600; opacity: .9; }
+.phone-widget, .phone-open {
+  background: rgba(255,255,255,.16); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
+  border: 0.5px solid rgba(255,255,255,.25); border-radius: 22px; padding: 12px;
+}
+.phone-widget-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; opacity: .75; padding: 0 4px 8px; }
+.phone-widget-empty { padding: 8px 4px; font-weight: 600; }
+.phone-server { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-radius: 12px; }
+.phone-server:active { background: rgba(255,255,255,.12); }
+.phone-server-name { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phone-server-sub { font-size: 12px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phone-dot { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.35); flex-shrink: 0; }
+.phone-dot.on { background: #34c759; box-shadow: 0 0 8px #34c759; }
+.phone-dot.wait { background: #ffcc00; }
+.phone-open-row { display: flex; gap: 8px; overflow-x: auto; padding: 0 2px 2px; }
+.phone-open-chip { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 6px; border-radius: 14px; background: rgba(0,0,0,.22); white-space: nowrap; font-size: 13px; font-weight: 600; flex-shrink: 0; }
+.phone-open-x { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 0; background: rgba(255,255,255,.22); color: #fff; padding: 0; }
+.phone-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 8px; padding: 6px 2px; }
+.phone-app { display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: 0; padding: 0; color: #fff; font: 600 11.5px/1.2 -apple-system, sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
+.phone-app:active { transform: scale(.92); transition: transform .08s; }
+.phone-app span { max-width: 76px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone-dock {
+  position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 10px); z-index: 2;
+  display: grid; grid-template-columns: repeat(4, 1fr); padding: 14px 10px; border-radius: 32px;
+  background: rgba(255,255,255,.2); -webkit-backdrop-filter: blur(28px) saturate(1.7); backdrop-filter: blur(28px) saturate(1.7);
+  border: 0.5px solid rgba(255,255,255,.3);
+}
+.phone:not(.phone-at-home) .phone-dock { display: none; }
+
+/* apps: full screen inside the safe area */
+.phone .window { position: fixed; border-radius: 0 !important; box-shadow: none !important; border: 0; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+.phone .window .titlebar { min-height: 46px; gap: 6px; padding: 0 10px 0 4px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.phone .window .titlebar::-webkit-scrollbar { display: none; }
+.phone .window .titlebar [style="width: 84px;"] { display: none; }
+.phone-back { display: flex; align-items: center; gap: 1px; background: none; border: 0; color: var(--accent); font: 500 16px -apple-system, sans-serif; padding: 6px 6px 6px 0; flex-shrink: 0; }
+.phone .toolbar-title { font-size: 16px; white-space: nowrap; }
+.phone input, .phone select, .phone textarea { font-size: 16px !important; }
+.phone .btn, .phone .tb-btn { min-height: 34px; }
+.phone .tb-btn { min-width: 34px; }
+/* two-pane apps: the list stacks above the content */
+.phone .split, .phone .codex-chat { flex-direction: column; }
+.phone .split > .sidebar, .phone .web-side, .phone .codex-side { width: 100% !important; max-height: 32vh; border-right: 0 !important; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.phone .row.grow > .web-side { max-height: 30vh; }
+.phone .row.grow:has(> .web-side) { flex-direction: column; }
+.phone .sheet { width: calc(100vw - 24px) !important; max-width: none; max-height: calc(100vh - env(safe-area-inset-top) - 40px); overflow-y: auto; }
+.phone .modal-backdrop { padding-top: calc(env(safe-area-inset-top) + 10px) !important; }
+.phone .group-row { flex-wrap: wrap; gap: 8px; }
+.phone .pad { padding: 12px; }
+
+/* terminal key bar on touch screens */
+.term-keys { display: flex; gap: 5px; padding: 6px; overflow-x: auto; background: rgba(0,0,0,.35); border-top: 1px solid rgba(255,255,255,.08); flex-shrink: 0; scrollbar-width: none; }
+.term-keys::-webkit-scrollbar { display: none; }
+.term-keys button { flex-shrink: 0; min-width: 40px; height: 34px; padding: 0 10px; border-radius: 8px; border: 0; background: rgba(255,255,255,.14); color: #fff; font: 500 14px ui-monospace, Menlo, monospace; }
+.term-keys button:active { background: rgba(255,255,255,.3); }
+.term-keys button.on { background: var(--accent); }
+.desktop.phone { position: fixed; inset: 0; width: auto; height: auto; }
+.phone .window { box-sizing: border-box; }
+
+/* iPad: keep the menu bar below the iOS status bar (env() is 0 on desktop) */
+.desktop:not(.phone) { top: env(safe-area-inset-top, 0px); overflow: visible; }
+.desktop:not(.phone) > .wallpaper { top: calc(-1 * env(safe-area-inset-top, 0px)); }

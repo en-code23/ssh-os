@@ -7,6 +7,7 @@ import { api, isMac, uid } from '../lib/api'
 import { closeWindow, ensureConnected, updateWindow, useStore, Win } from '../lib/store'
 import { useWinAction } from '../components/Window'
 import { useMenu } from '../components/ui'
+import { isTouch } from '../lib/platform'
 
 const THEMES: Record<string, ITheme> = {
   dark: { background: '#1e1e1e', foreground: '#e6e6e6', cursor: '#e6e6e6', selectionBackground: 'rgba(120,150,255,.35)', black: '#000000', red: '#ff5f57', green: '#5af78e', yellow: '#f3f99d', blue: '#57c7ff', magenta: '#ff6ac1', cyan: '#9aedfe', white: '#f1f1f0', brightBlack: '#686868', brightRed: '#ff5c57', brightGreen: '#5af78e', brightYellow: '#f3f99d', brightBlue: '#57c7ff', brightMagenta: '#ff6ac1', brightCyan: '#9aedfe', brightWhite: '#ffffff' },
@@ -42,6 +43,9 @@ function TermView({ tab, active, onTitle, onExit }: { tab: Tab; active: boolean;
   const theme = useTermTheme()
   const fontSize = useStore((s) => s.settings.terminalFontSize)
   const [state, setState] = useState<'connecting' | 'open' | 'exited' | 'error'>('connecting')
+  const touch = isTouch()
+  const [ctrl, setCtrl] = useState(false)
+  const ctrlRef = useRef(false)
   const [err, setErr] = useState('')
   const [session, setSession] = useState(tab.id)
 
@@ -91,7 +95,16 @@ function TermView({ tab, active, onTitle, onExit }: { tab: Tab; active: boolean;
         return true
       })
     }
-    t.onData((d) => api.term.write(sid, d))
+    t.onData((d) => {
+      // touch key bar: a sticky Ctrl turns the next letter into its control character
+      if (ctrlRef.current && d.length === 1) {
+        const c = d.toUpperCase().charCodeAt(0)
+        if (c >= 64 && c <= 95) d = String.fromCharCode(c - 64)
+        ctrlRef.current = false
+        setCtrl(false)
+      }
+      api.term.write(sid, d)
+    })
     t.onResize(({ cols, rows }) => api.term.resize(sid, cols, rows))
     t.onTitleChange((title) => onTitle(title))
 
@@ -145,9 +158,27 @@ function TermView({ tab, active, onTitle, onExit }: { tab: Tab; active: boolean;
     }
   }, [active])
 
+  const key = (seq: string) => { api.term.write(session, seq); term.current?.focus() }
   return (
-    <div className="term-host" style={{ display: active ? 'block' : 'none', background: theme.background }}>
-      <div ref={host} style={{ height: '100%' }} />
+    <div className="term-host" style={{ display: active ? (touch ? 'flex' : 'block') : 'none', flexDirection: 'column', background: theme.background }}>
+      <div ref={host} style={{ height: touch ? undefined : '100%', flex: touch ? 1 : undefined, minHeight: 0 }} />
+      {touch && (
+        <div className="term-keys" onPointerDown={(e) => e.preventDefault()}>
+          <button onClick={() => key('\x1b')}>esc</button>
+          <button onClick={() => key('\t')}>tab</button>
+          <button className={ctrl ? 'on' : ''} onClick={() => { ctrlRef.current = !ctrlRef.current; setCtrl(ctrlRef.current); term.current?.focus() }}>ctrl</button>
+          <button onClick={() => key('\x03')}>^C</button>
+          <button onClick={() => key('\x1b[D')}>←</button>
+          <button onClick={() => key('\x1b[B')}>↓</button>
+          <button onClick={() => key('\x1b[A')}>↑</button>
+          <button onClick={() => key('\x1b[C')}>→</button>
+          <button onClick={() => key('|')}>|</button>
+          <button onClick={() => key('/')}>/</button>
+          <button onClick={() => key('-')}>-</button>
+          <button onClick={() => key('~')}>~</button>
+          <button onClick={() => navigator.clipboard.readText().then((t) => t && key(t)).catch(() => {})}>paste</button>
+        </div>
+      )}
       {(state === 'connecting' || state === 'error') && (
         <div className="term-overlay">
           {state === 'connecting' ? <div className="spinner" /> : <div>{err}</div>}

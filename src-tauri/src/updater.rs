@@ -215,6 +215,7 @@ impl Updater {
         r
     }
 
+    #[cfg_attr(mobile, allow(unused_variables))]
     fn spawn_swap_inner(&self, reopen: bool) -> Result<()> {
         let file = self.pending.lock().unwrap().as_ref().and_then(|p| p.file.clone()).ok_or_else(|| anyhow!("Update not downloaded yet"))?;
         let exe = std::env::current_exe()?;
