@@ -3,7 +3,7 @@ import {
   ArrowUp, Archive, Brain, Check, ChevronDown, ChevronRight, FileCode2, FolderOpen, ListChecks, MessageSquarePlus,
   RefreshCw, ShieldAlert, Square, SquareTerminal, Wrench, X,
 } from 'lucide-react'
-import { toast } from '../../lib/store'
+import { confirm, toast } from '../../lib/store'
 import { CodexClient, type ServerRequest } from '../../lib/codex/client'
 import { Spinner } from '../../components/ui'
 import { launch } from '../launch'
@@ -211,6 +211,10 @@ export function CodexChat({ hostId, codexPath, home, folders, onSetup }: { hostI
     sending.current = true
     const m = MODES.find((x) => x.v === mode)!
     let id = thread?.id
+    if (!id && mode === 'full' && !(await confirm('Start this chat with full access?', 'Codex will run commands and change any file your user can access on the server, with no sandbox and without asking. Mistakes or instructions hidden in files it reads could delete or leak data. Use this only for trusted tasks.', 'Start With Full Access', true))) {
+      sending.current = false
+      return
+    }
     try {
       if (!id) {
         const r = await client.request('thread/start', { cwd: folder || home, approvalPolicy: m.approvalPolicy, sandbox: m.sandbox, ...(model ? { model } : {}) })

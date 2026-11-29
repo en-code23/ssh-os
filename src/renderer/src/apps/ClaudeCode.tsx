@@ -184,8 +184,14 @@ done; echo ok`)
     loadStatuses(accounts ?? [])
   }
 
-  const open = () => {
+  const open = async () => {
     if (!hostId || !st?.path || !activeAcc) return
+    if (mode === 'bypassPermissions' && !(await confirm(
+      'Start Claude Code with no limits?',
+      `Claude Code will run every command and change any file your user (${servers.find((x) => x.id === hostId)?.username ?? 'this user'}) can access on the server, without asking first. Mistakes or instructions hidden in files it reads could delete or leak data. Use this only for trusted tasks, ideally in a folder under git.`,
+      'Start Without Limits',
+      true,
+    ))) return
     const args = [mode !== 'manual' ? `--permission-mode ${mode}` : '', cont ? '--continue' : '', first.trim() ? shq(first.trim()) : ''].filter(Boolean).join(' ')
     launch('terminal', { serverId: hostId, forceNew: true, props: { cwd: folder || st.home, command: `${envFor(activeAcc)}${shq(st.path)}${args ? ' ' + args : ''}` } })
   }
