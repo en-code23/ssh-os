@@ -21,6 +21,7 @@ export type AppId =
   | 'minecraft'
   | 'terraria'
   | 'codex'
+  | 'claude'
 
 export interface Win {
   id: string
@@ -108,6 +109,7 @@ const DEFAULT_SIZES: Partial<Record<AppId, [number, number]>> = {
   minecraft: [1180, 740],
   terraria: [1180, 740],
   codex: [1060, 720],
+  claude: [820, 700],
 }
 
 const SINGLETONS: AppId[] = ['servers', 'settings', 'about', 'shortcuts']

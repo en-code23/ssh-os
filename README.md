@@ -103,6 +103,13 @@ The Codex app installs OpenAI's Codex CLI on any SSH server with the official in
 - **Choose the folder and permissions** for each chat: Auto (edits inside the folder), Ask first, Read only or Full access. Pick the model and reasoning effort.
 - It uses Codex's own app-server protocol (the one the official IDE extensions use) over SSH, so chats are shared with the Codex terminal interface. Any chat can also be opened there, and Finder folders have an "Open Codex Here" item.
 
+## Claude Code
+
+The Claude Code app installs Anthropic's Claude Code on any SSH server with the official installer (`~/.local/bin`, no sudo, checksum-verified) and keeps it updated.
+
+- **Several accounts:** add a second (or third) account, sign each in with a Claude subscription or the Anthropic Console, and switch with one click. Each account keeps its own sign-in, settings and history (its own `CLAUDE_CONFIG_DIR`). The active account is used when you start Claude Code from SSH OS and by `claude` in new terminal sessions.
+- **Start it** in any folder with a permission mode (Ask first, Accept edits, Plan, Auto, No limits), optionally continuing the last conversation. Finder folders have an "Open Claude Code Here" item.
+
 ## Download
 
 Get the latest build from the [website](https://en-code23.github.io/ssh-os/) or the [Releases page](https://github.com/en-code23/ssh-os/releases/latest):
