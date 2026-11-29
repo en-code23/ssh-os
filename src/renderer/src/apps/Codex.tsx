@@ -174,7 +174,7 @@ CODEX_NON_INTERACTIVE=true sh "$T/install.sh" --release ${shq(latestVersion)} < 
       </Toolbar>
       {hostId && connected && st && shown === 'chat' && ready ? (
         <div className="grow" style={{ minHeight: 0 }}>
-          <CodexChat key={hostId} hostId={hostId} codexPath={st.path} home={st.home} folders={mcDirs} onSetup={() => setView('setup')} />
+          <CodexChat key={hostId} hostId={hostId} codexPath={st.path} home={st.home} folders={mcDirs} startFolder={win.props.folder} onSetup={() => setView('setup')} />
         </div>
       ) : (
       <div className="grow scroll pad" style={{ maxWidth: 760, width: '100%', margin: '0 auto' }}>

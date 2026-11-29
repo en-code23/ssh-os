@@ -110,6 +110,16 @@ The Claude Code app installs Anthropic's Claude Code on any SSH server with the 
 - **Several accounts:** add a second (or third) account, sign each in with a Claude subscription or the Anthropic Console, and switch with one click. Each account keeps its own sign-in, settings and history (its own `CLAUDE_CONFIG_DIR`). The active account is used when you start Claude Code from SSH OS and by `claude` in new terminal sessions.
 - **Start it** in any folder with a permission mode (Ask first, Accept edits, Plan, Auto, No limits), optionally continuing the last conversation. Finder folders have an "Open Claude Code Here" item.
 
+## Websites
+
+The Websites app creates and manages websites served by Caddy on a server.
+
+- **One-time setup:** you enter your sudo password once. A user-owned `/etc/caddy/sites` folder is imported by your Caddyfile (a backup is kept), a sites folder is created (default `/srv/websites`), and you get read access to Caddy's logs. Existing sites are untouched.
+- **New website in seconds:** pick a name. The domain defaults to a subdomain of the domain your server already uses (wildcard DNS is detected), or you enter your own domain and SSH OS checks its DNS. Choose website files (with an optional starter page) or an app on a port (reverse proxy). Caddy gets the HTTPS certificate automatically.
+- **Safe config changes:** each site has its own Caddy file. Every change is checked with `caddy adapt` and applied through Caddy's local admin API without sudo. If Caddy rejects it, the previous config is restored.
+- **Statistics** from Caddy's access logs: visitors, page requests, data sent and errors per day, top pages, referrers, browsers and response codes.
+- **Sessions:** start a new Claude Code session in the site's folder, continue the last one, resume earlier conversations from a list, or open the folder in the Codex chat.
+
 ## Download
 
 Get the latest build from the [website](https://en-code23.github.io/ssh-os/) or the [Releases page](https://github.com/en-code23/ssh-os/releases/latest):

@@ -1,3 +1,4 @@
+import { RichAppIcon, hasRichIcon } from './AppIcons'
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { LucideIcon } from 'lucide-react'
@@ -5,7 +6,8 @@ import { FileCategory } from '../lib/files'
 import { kbd } from '../lib/api'
 
 // ---------------- App icon (squircle) ----------------
-export function AppIcon({ icon: Icon, bg, size = 48, glyph }: { icon: LucideIcon; bg: string; size?: number; glyph?: string }) {
+export function AppIcon({ icon: Icon, bg, size = 48, glyph, id }: { icon: LucideIcon; bg: string; size?: number; glyph?: string; id?: string }) {
+  if (hasRichIcon(id)) return <RichAppIcon id={id!} size={size} />
   return (
     <div className="app-icon" style={{ width: size, height: size, background: bg }}>
       <Icon size={size * 0.54} strokeWidth={1.9} color={glyph ?? '#fff'} style={{ filter: 'drop-shadow(0 1px 1px rgba(0,0,0,.25))', zIndex: 1 }} />

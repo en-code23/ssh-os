@@ -248,7 +248,7 @@ export function Dock() {
               <span className="tip">{app.name}</span>
               <div className={`dock-lift ${bouncing.has(id) ? 'bounce' : ''}`}>
                 <div className="dock-icon">
-                  <AppIcon icon={app.icon} bg={app.bg} size={Math.round(size * MAX_SCALE)} />
+                  <AppIcon id={app.id} icon={app.icon} bg={app.bg} size={Math.round(size * MAX_SCALE)} />
                 </div>
               </div>
               <span className={`dot ${running.has(id) ? 'on' : ''}`} />

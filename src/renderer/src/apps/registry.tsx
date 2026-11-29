@@ -16,6 +16,7 @@ import { Minecraft } from './minecraft/Minecraft'
 import { Terraria } from './terraria/Terraria'
 import { Codex } from './Codex'
 import { ClaudeCode } from './ClaudeCode'
+import { Websites } from './Websites'
 
 export const COMPONENTS: Record<AppId, ComponentType<{ win: Win }>> = {
   finder: Finder,
@@ -34,4 +35,5 @@ export const COMPONENTS: Record<AppId, ComponentType<{ win: Win }>> = {
   terraria: Terraria,
   codex: Codex,
   claude: ClaudeCode,
+  websites: Websites,
 }

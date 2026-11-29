@@ -157,7 +157,7 @@ function Spotlight() {
       if (['quicklook', 'info'].includes(a.id)) continue
       if (a.id === 'minecraft' && useStore.getState().settings.showMinecraft === 'never') continue
       if (a.id === 'terraria' && useStore.getState().settings.showTerraria === 'never') continue
-      if (m(a.name)) out.push({ group: 'Applications', key: a.id, label: a.name, icon: <AppIcon icon={a.icon} bg={a.bg} size={24} />, run: () => launch(a.id as AppId, { forceNew: true }) })
+      if (m(a.name)) out.push({ group: 'Applications', key: a.id, label: a.name, icon: <AppIcon id={a.id} icon={a.icon} bg={a.bg} size={24} />, run: () => launch(a.id as AppId, { forceNew: true }) })
     }
     for (const s of servers) {
       if (m(s.name) || m(s.host) || (s.protocol === 'ssh' && m('terminal ' + s.name))) {
@@ -175,7 +175,7 @@ function Spotlight() {
         if (s.protocol === 'ssh')
           out.push({
             group: 'Servers', key: 't' + s.id, label: `Terminal on ${s.name}`, sub: s.host,
-            icon: <AppIcon icon={APPS.terminal.icon} bg={APPS.terminal.bg} size={24} />,
+            icon: <AppIcon id="terminal" icon={APPS.terminal.icon} bg={APPS.terminal.bg} size={24} />,
             run: () => launch('terminal', { serverId: s.id, forceNew: true }),
           })
       }

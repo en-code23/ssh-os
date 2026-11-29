@@ -34,7 +34,7 @@ const ago = (s: number) => {
 
 // ---------------------------------------------------------------------------
 
-export function CodexChat({ hostId, codexPath, home, folders, onSetup }: { hostId: string; codexPath: string; home: string; folders: string[]; onSetup: () => void }) {
+export function CodexChat({ hostId, codexPath, home, folders, onSetup, startFolder }: { hostId: string; codexPath: string; home: string; folders: string[]; onSetup: () => void; startFolder?: string }) {
   const [client, setClient] = useState<CodexClient | null>(null)
   const [state, setState] = useState<'connecting' | 'ready' | 'error'>('connecting')
   const [error, setError] = useState('')
@@ -49,7 +49,7 @@ export function CodexChat({ hostId, codexPath, home, folders, onSetup }: { hostI
   const [model, setModel] = useState('')
   const [effort, setEffort] = useState('')
   const [text, setText] = useState('')
-  const [folder, setFolder] = useState(home)
+  const [folder, setFolder] = useState(startFolder || home)
   const [mode, setMode] = useState<Mode>('auto')
   const [loadingThread, setLoadingThread] = useState(false)
   const [nonce, setNonce] = useState(0)
