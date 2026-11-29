@@ -87,8 +87,10 @@ export const api = {
     info: (serverId: string): Promise<{ method: string; saved: boolean; login: boolean }> => c('sudo:info', serverId),
     save: (serverId: string, password: string): Promise<void> => c('sudo:save', serverId, password),
     forget: (serverId: string): Promise<void> => c('sudo:forget', serverId),
+    /** saves the login password as the sudo password */
+    useLogin: (serverId: string): Promise<boolean> => c('sudo:useLogin', serverId),
     /** asks for Touch ID / Face ID / Windows Hello, then types the saved password into the terminal */
-    fill: (serverId: string, terminalId: string): Promise<boolean> => c('sudo:fill', serverId, terminalId),
+    fill: (serverId: string, terminalId: string, prompt: string): Promise<boolean> => c('sudo:fill', serverId, terminalId, prompt),
   },
   keys: {
     /** new ed25519 key in the app data folder; path is `app:keys/…` */

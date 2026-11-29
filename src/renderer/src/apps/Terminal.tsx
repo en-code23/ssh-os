@@ -4,7 +4,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { Fingerprint, Plus, ScanFace, X } from 'lucide-react'
 import { api, isMac, uid } from '../lib/api'
-import { closeWindow, ensureConnected, updateWindow, useStore, Win } from '../lib/store'
+import { closeWindow, confirm, ensureConnected, updateWindow, useStore, Win } from '../lib/store'
 import { useWinAction } from '../components/Window'
 import { useMenu } from '../components/ui'
 import { isTouch } from '../lib/platform'
@@ -56,6 +56,10 @@ function TermView({ tab, active, onTitle, onExit }: { tab: Tab; active: boolean;
   const [sudoPw, setSudoPw] = useState('')
   const [sudoBusy, setSudoBusy] = useState(false)
   const tail = useRef('')
+  const [sudoPrompt, setSudoPrompt] = useState('')
+  // the last command line the user sent: the sudo bar only appears right after a sudo/su command,
+  // so text that merely looks like a prompt (e.g. in a log file) cannot trigger it
+  const lastCmd = useRef({ text: tab.command ?? '', at: tab.command ? Date.now() : 0 })
   const composeRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -85,8 +89,11 @@ function TermView({ tab, active, onTitle, onExit }: { tab: Tab; active: boolean;
       t.write(p.data)
       // keep the end of the output (without colors) to notice a password prompt
       tail.current = (tail.current + p.data.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')).slice(-240)
-      const last = tail.current.split(/\r?\n|\r/).pop() ?? ''
-      setSudoAsk(/^(\[sudo\] password for [^:]*|Password|Password for [^:]*|\[sudo\] Password)\s*:\s*$/i.test(last.trimStart()))
+      const last = (tail.current.split(/\r?\n|\r/).pop() ?? '').trim()
+      const looksLikePrompt = /^(\[sudo\] password for [^:]*|Password|Password for [^:]*|\[sudo\] Password)\s*:$/i.test(last)
+      const afterSudo = /(^|[\s;&|(])(sudo|su)(\s|$)/.test(lastCmd.current.text) && Date.now() - lastCmd.current.at < 120000
+      setSudoAsk(looksLikePrompt && afterSudo)
+      if (looksLikePrompt) setSudoPrompt(last)
     })
     const offExit = api.on('term:exit', (p: { id: string }) => {
       if (p.id !== sid || disposed) return
@@ -113,6 +120,14 @@ function TermView({ tab, active, onTitle, onExit }: { tab: Tab; active: boolean;
     }
     t.onData((d) => {
       if (d.includes('\r')) setSudoAsk(false)
+      // Enter: remember the command line as shown on screen (covers typing, paste, ↑ history, Tab completion)
+      if (d === '\r') {
+        const b = t.buffer.active
+        let y = b.baseY + b.cursorY
+        let text = b.getLine(y)?.translateToString(true) ?? ''
+        while (y > 0 && b.getLine(y)?.isWrapped) { y--; text = (b.getLine(y)?.translateToString(true) ?? '') + text }
+        lastCmd.current = { text: text.slice(-500), at: Date.now() }
+      }
       // touch key bar: a sticky Ctrl turns the next letter into its control character
       if (ctrlRef.current && d.length === 1) {
         const c = d.toUpperCase().charCodeAt(0)
@@ -190,7 +205,7 @@ function TermView({ tab, active, onTitle, onExit }: { tab: Tab; active: boolean;
         setSudoPw('')
         setSudoEdit(false)
       }
-      if (await api.sudo.fill(tab.serverId, session)) { setSudoAsk(false); tail.current = '' }
+      if (await api.sudo.fill(tab.serverId, session, sudoPrompt)) { setSudoAsk(false); tail.current = '' }
     } catch (e: any) {
       if (String(e.message).includes('NO_PASSWORD')) setSudoEdit(true)
       else alert(e.message)
@@ -201,6 +216,7 @@ function TermView({ tab, active, onTitle, onExit }: { tab: Tab; active: boolean;
   }
   const sendLine = (e: React.FormEvent) => {
     e.preventDefault()
+    lastCmd.current = { text: line, at: Date.now() }
     api.term.write(session, line + '\r')
     setLine('')
   }
@@ -219,13 +235,22 @@ function TermView({ tab, active, onTitle, onExit }: { tab: Tab; active: boolean;
       <div ref={host} style={{ height: touch ? undefined : '100%', flex: touch ? 1 : undefined, minHeight: 0 }} />
       {sudoAsk && state === 'open' && sudoInfo && (
         <div className={`term-sudo ${touch ? 'inline' : ''}`} onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('input')) e.preventDefault() }}>
-          {(sudoInfo.saved || sudoInfo.login) && !sudoEdit ? (
+          {sudoInfo.login && !sudoInfo.saved && !sudoEdit ? (
             <>
               <span className="term-sudo-text">Password requested</span>
+              <button className="btn primary" disabled={sudoBusy} onClick={async () => {
+                if (!(await confirm('Use the login password for sudo?', `SSH OS saves the login password of this server as its sudo password (in the Keychain) and types it when sudo asks, after ${sudoInfo.method === 'password' ? 'you confirm with your device password' : sudoInfo.method}.`, 'Use Login Password'))) return
+                if (await api.sudo.useLogin(tab.serverId)) { setSudoInfo({ ...sudoInfo, saved: true }); sudoFill() }
+              }}>Use Login Password…</button>
+              <button className="btn" onClick={() => setSudoEdit(true)}>Other…</button>
+            </>
+          ) : sudoInfo.saved && !sudoEdit ? (
+            <>
+              <span className="term-sudo-text" title={sudoPrompt}>Password requested</span>
               <button className="btn primary" disabled={sudoBusy} onClick={() => sudoFill()}>
                 {sudoInfo.method === 'Face ID' ? <ScanFace size={13} /> : <Fingerprint size={13} />} Enter with {sudoInfo.method === 'password' ? (isMac ? 'Mac Password' : 'Saved Password') : sudoInfo.method}
               </button>
-              <button className="btn" onClick={() => setSudoEdit(true)} title={sudoInfo.saved ? 'Save a different sudo password' : 'Uses the login password; save a different one for sudo'}>{sudoInfo.saved ? 'Change' : 'Other…'}</button>
+              <button className="btn" onClick={() => setSudoEdit(true)} title="Save a different sudo password">Change</button>
             </>
           ) : (
             <form className="row" style={{ gap: 6, flex: 1, minWidth: 0 }} onSubmit={(e) => { e.preventDefault(); if (sudoPw) sudoFill(sudoPw) }}>

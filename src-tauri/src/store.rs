@@ -169,11 +169,22 @@ impl Store {
         Some(PathBuf::from(p))
     }
 
-    /// Password typed for `sudo` on this server: the one saved for sudo, else the login password.
+    /// Password saved for `sudo` on this server.
     pub fn sudo_password(&self, id: &str) -> Option<String> {
-        let sec = Self::secret(id);
-        let get = |k: &str| sec.get(k).and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(String::from);
-        get("sudoPassword").or_else(|| get("password"))
+        Self::secret(id).get("sudoPassword").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(String::from)
+    }
+
+    /// Saves the login password as the sudo password (the user chose to).
+    pub fn sudo_use_login(&self, id: &str) -> bool {
+        let mut sec = Self::secret(id);
+        match sec.get("password").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(String::from) {
+            Some(p) => {
+                sec.insert("sudoPassword".into(), json!(p));
+                Self::set_secret(id, &sec);
+                true
+            }
+            None => false,
+        }
     }
 
     /// (saved for sudo, login password saved)

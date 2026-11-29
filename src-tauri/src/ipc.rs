@@ -283,6 +283,7 @@ async fn dispatch(app: &AppHandle, st: &AppState, ch: &str, a: &[Value]) -> Resu
             store.set_sudo_password(&s(a, 0), Some(&s(a, 1)));
             Value::Null
         }
+        "sudo:useLogin" => json!(store.sudo_use_login(&s(a, 0))),
         "sudo:forget" => {
             store.set_sudo_password(&s(a, 0), None);
             Value::Null
@@ -300,7 +301,10 @@ async fn dispatch(app: &AppHandle, st: &AppState, ch: &str, a: &[Value]) -> Resu
             let hwnd = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize);
             #[cfg(not(windows))]
             let hwnd: Option<isize> = None;
-            if !crate::biometric::verify(format!("enter the sudo password for {name}"), hwnd).await? {
+            // show what is being answered: the prompt text (cleaned, short) and the server
+            let prompt: String = s(a, 2).chars().filter(|c| !c.is_control()).take(60).collect();
+            let reason = if prompt.trim().is_empty() { format!("type your sudo password on {name}") } else { format!("type your sudo password on {name} for “{}”", prompt.trim()) };
+            if !crate::biometric::verify(reason, hwnd).await? {
                 return Ok(json!(false));
             }
             conns.write_terminal(tid, &format!("{pw}\n")).await;
