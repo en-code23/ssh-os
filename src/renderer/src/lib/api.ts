@@ -83,6 +83,13 @@ export const api = {
     set: (cmds: QuickCommand[]): Promise<void> => c('commands:set', cmds),
   },
   pickKey: (): Promise<string | null> => c('dialog:pickKey'),
+  sudo: {
+    info: (serverId: string): Promise<{ method: string; saved: boolean; login: boolean }> => c('sudo:info', serverId),
+    save: (serverId: string, password: string): Promise<void> => c('sudo:save', serverId, password),
+    forget: (serverId: string): Promise<void> => c('sudo:forget', serverId),
+    /** asks for Touch ID / Face ID / Windows Hello, then types the saved password into the terminal */
+    fill: (serverId: string, terminalId: string): Promise<boolean> => c('sudo:fill', serverId, terminalId),
+  },
   keys: {
     /** new ed25519 key in the app data folder; path is `app:keys/…` */
     generate: (name: string, comment: string): Promise<{ path: string; publicKey: string }> => c('keys:generate', name, comment),

@@ -112,7 +112,7 @@ export function Websites({ win }: { win: Win }) {
             )}
           </aside>
           <section className="grow scroll" style={{ minWidth: 0 }}>
-            {site ? <SiteView key={site.slug} hostId={hostId} env={env} site={site} onChanged={load} onDeleted={() => { setSel(null); load() }} /> : ext ? <OtherSiteView key={ext.domain} hostId={hostId} env={env} site={ext} onChanged={load} /> : (
+            {site ? <SiteView key={site.slug} hostId={hostId} env={env} site={site} onChanged={load} onDeleted={() => { setSel(null); load() }} /> : ext ? <OtherSiteView key={ext.domain} hostId={hostId} env={env} site={ext} unlogged={other.filter((o) => !o.log).map((o) => o.domain)} onChanged={load} /> : (
               <div className="empty">
                 <Globe size={36} style={{ opacity: 0.4 }} />
                 <h3>Create your first website</h3>
@@ -401,7 +401,7 @@ function describeOther(o: OtherSite) {
   return [p, r].filter(Boolean).join(' · ') || 'custom Caddy config'
 }
 
-function OtherSiteView({ hostId, env, site, onChanged }: { hostId: string; env: WebEnv; site: OtherSite; onChanged: () => void }) {
+function OtherSiteView({ hostId, env, site, unlogged, onChanged }: { hostId: string; env: WebEnv; site: OtherSite; unlogged: string[]; onChanged: () => void }) {
   const [tab, setTab] = useState<'Statistics' | 'Sessions' | 'Settings'>('Statistics')
   const [status, setStatus] = useState<{ code: number; dns: string; ip: string } | null>(null)
   const url = `https://${site.domain}`
@@ -437,11 +437,12 @@ function OtherSiteView({ hostId, env, site, onChanged }: { hostId: string; env: 
           <div className="row" style={{ gap: 10, marginBottom: 6 }}><BarChart3 size={18} style={{ color: 'var(--accent)' }} /><b>Statistics are off for this site</b></div>
           <div className="small muted">
             Caddy only records visits for sites with access logging. SSH OS can add a <span className="mono">log</span> line to this site's block in {CADDY_FILE} (line {site.line}).
-            The new config is checked before it is used, a backup is kept ({CADDY_FILE}.before-sshos-log), and nothing else changes. You'll type your password once.
+            The new config is checked before it is used, a backup is kept ({CADDY_FILE}.before-sshos-log), and nothing else changes. You'll type your password once{unlogged.length > 1 ? `, also when turning it on for all ${unlogged.length} sites without statistics (${unlogged.join(', ')})` : ''}.
           </div>
           <div className="row" style={{ justifyContent: 'flex-end', gap: 8, marginTop: 10 }}>
             <button className="btn" onClick={onChanged}><RefreshCw size={12} /> I've Done It</button>
-            <button className="btn primary" onClick={() => launch('terminal', { serverId: hostId, forceNew: true, props: { command: enableLogCommand(site.domain) } })}><SquareTerminal size={12} /> Turn On Statistics in Terminal</button>
+            {unlogged.length > 1 && <button className="btn" onClick={() => launch('terminal', { serverId: hostId, forceNew: true, props: { command: enableLogCommand([site.domain]) } })}>Only This Site</button>}
+            <button className="btn primary" onClick={() => launch('terminal', { serverId: hostId, forceNew: true, props: { command: enableLogCommand(unlogged.length > 1 ? unlogged : [site.domain]) } })}><SquareTerminal size={12} /> {unlogged.length > 1 ? `Turn On for All ${unlogged.length} Sites` : 'Turn On Statistics in Terminal'}</button>
           </div>
         </div>
       ))}

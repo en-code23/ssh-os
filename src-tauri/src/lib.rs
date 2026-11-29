@@ -1,3 +1,4 @@
+mod biometric;
 mod ipc;
 mod remote;
 mod store;

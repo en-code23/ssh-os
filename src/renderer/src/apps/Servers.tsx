@@ -386,6 +386,15 @@ function ServerForm({ server, onSaved, onDelete }: { server: ServerConfig | null
           </div>
         </>
       )}
+      {f.protocol === 'ssh' && server?.hasSudoPassword && (
+        <div className="form-row">
+          <label>Sudo Password</label>
+          <div className="row">
+            <span className="small grow">Saved in the Keychain; typed in the Terminal after Touch ID, Face ID or Windows Hello.</span>
+            <button className="btn" onClick={async () => { await api.sudo.forget(server.id); await refreshServers(); toast({ title: 'Sudo password forgotten', kind: 'success' }) }}>Forget</button>
+          </div>
+        </div>
+      )}
       {f.protocol === 'ftps' && (
         <div className="form-row">
           <label />

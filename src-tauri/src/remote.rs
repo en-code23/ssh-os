@@ -908,6 +908,11 @@ impl Conns {
         Ok(())
     }
 
+    /// Server a terminal session belongs to.
+    pub async fn terminal_server(&self, tid: &str) -> Option<String> {
+        self.terms.lock().await.get(tid).map(|l| l.server_id.clone())
+    }
+
     pub async fn write_terminal(&self, tid: &str, data: &str) {
         if let Some(l) = self.terms.lock().await.get(tid) {
             let _ = l.writer.data(data.as_bytes()).await;

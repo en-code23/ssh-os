@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Terminal as XTerm, ITheme } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
-import { Plus, X } from 'lucide-react'
+import { Fingerprint, Plus, ScanFace, X } from 'lucide-react'
 import { api, isMac, uid } from '../lib/api'
 import { closeWindow, ensureConnected, updateWindow, useStore, Win } from '../lib/store'
 import { useWinAction } from '../components/Window'
@@ -48,6 +48,15 @@ function TermView({ tab, active, onTitle, onExit }: { tab: Tab; active: boolean;
   const ctrlRef = useRef(false)
   const [err, setErr] = useState('')
   const [session, setSession] = useState(tab.id)
+  const [line, setLine] = useState('')
+  // sudo asking for a password: offer to type the saved one after Touch ID / Face ID / Windows Hello
+  const [sudoAsk, setSudoAsk] = useState(false)
+  const [sudoInfo, setSudoInfo] = useState<{ method: string; saved: boolean; login: boolean } | null>(null)
+  const [sudoEdit, setSudoEdit] = useState(false)
+  const [sudoPw, setSudoPw] = useState('')
+  const [sudoBusy, setSudoBusy] = useState(false)
+  const tail = useRef('')
+  const composeRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     const t = new XTerm({
@@ -71,7 +80,14 @@ function TermView({ tab, active, onTitle, onExit }: { tab: Tab; active: boolean;
 
     const sid = session
     let disposed = false
-    const offData = api.on('term:data', (p: { id: string; data: string }) => p.id === sid && t.write(p.data))
+    const offData = api.on('term:data', (p: { id: string; data: string }) => {
+      if (p.id !== sid) return
+      t.write(p.data)
+      // keep the end of the output (without colors) to notice a password prompt
+      tail.current = (tail.current + p.data.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')).slice(-240)
+      const last = tail.current.split(/\r?\n|\r/).pop() ?? ''
+      setSudoAsk(/^(\[sudo\] password for [^:]*|Password|Password for [^:]*|\[sudo\] Password)\s*:\s*$/i.test(last.trimStart()))
+    })
     const offExit = api.on('term:exit', (p: { id: string }) => {
       if (p.id !== sid || disposed) return
       setState('exited')
@@ -96,6 +112,7 @@ function TermView({ tab, active, onTitle, onExit }: { tab: Tab; active: boolean;
       })
     }
     t.onData((d) => {
+      if (d.includes('\r')) setSudoAsk(false)
       // touch key bar: a sticky Ctrl turns the next letter into its control character
       if (ctrlRef.current && d.length === 1) {
         const c = d.toUpperCase().charCodeAt(0)
@@ -158,15 +175,90 @@ function TermView({ tab, active, onTitle, onExit }: { tab: Tab; active: boolean;
     }
   }, [active])
 
-  const key = (seq: string) => { api.term.write(session, seq); term.current?.focus() }
+  // keys from the bar go to the shell; focus stays where the user is typing (input line or terminal)
+  const key = (seq: string) => { api.term.write(session, seq); if (document.activeElement !== composeRef.current) term.current?.focus() }
+  useEffect(() => {
+    if (sudoAsk && !sudoInfo) api.sudo.info(tab.serverId).then(setSudoInfo).catch(() => {})
+    if (!sudoAsk) { setSudoEdit(false); setSudoPw('') }
+  }, [sudoAsk]) // eslint-disable-line
+  const sudoFill = async (savePw?: string) => {
+    setSudoBusy(true)
+    try {
+      if (savePw) {
+        await api.sudo.save(tab.serverId, savePw)
+        setSudoInfo((i) => (i ? { ...i, saved: true } : i))
+        setSudoPw('')
+        setSudoEdit(false)
+      }
+      if (await api.sudo.fill(tab.serverId, session)) { setSudoAsk(false); tail.current = '' }
+    } catch (e: any) {
+      if (String(e.message).includes('NO_PASSWORD')) setSudoEdit(true)
+      else alert(e.message)
+    } finally {
+      setSudoBusy(false)
+      if (document.activeElement !== composeRef.current) term.current?.focus()
+    }
+  }
+  const sendLine = (e: React.FormEvent) => {
+    e.preventDefault()
+    api.term.write(session, line + '\r')
+    setLine('')
+  }
+  const onCompose = (v: string) => {
+    // sticky Ctrl + a letter typed in the input line sends the control character
+    if (ctrlRef.current && v.length === line.length + 1) {
+      const c = v.slice(-1).toUpperCase().charCodeAt(0)
+      ctrlRef.current = false
+      setCtrl(false)
+      if (c >= 64 && c <= 95) { api.term.write(session, String.fromCharCode(c - 64)); return }
+    }
+    setLine(v)
+  }
   return (
-    <div className="term-host" style={{ display: active ? (touch ? 'flex' : 'block') : 'none', flexDirection: 'column', background: theme.background }}>
+    <div className="term-host" data-sid={session} style={{ display: active ? (touch ? 'flex' : 'block') : 'none', flexDirection: 'column', background: theme.background }}>
       <div ref={host} style={{ height: touch ? undefined : '100%', flex: touch ? 1 : undefined, minHeight: 0 }} />
+      {sudoAsk && state === 'open' && sudoInfo && (
+        <div className={`term-sudo ${touch ? 'inline' : ''}`} onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('input')) e.preventDefault() }}>
+          {(sudoInfo.saved || sudoInfo.login) && !sudoEdit ? (
+            <>
+              <span className="term-sudo-text">Password requested</span>
+              <button className="btn primary" disabled={sudoBusy} onClick={() => sudoFill()}>
+                {sudoInfo.method === 'Face ID' ? <ScanFace size={13} /> : <Fingerprint size={13} />} Enter with {sudoInfo.method === 'password' ? (isMac ? 'Mac Password' : 'Saved Password') : sudoInfo.method}
+              </button>
+              <button className="btn" onClick={() => setSudoEdit(true)} title={sudoInfo.saved ? 'Save a different sudo password' : 'Uses the login password; save a different one for sudo'}>{sudoInfo.saved ? 'Change' : 'Other…'}</button>
+            </>
+          ) : (
+            <form className="row" style={{ gap: 6, flex: 1, minWidth: 0 }} onSubmit={(e) => { e.preventDefault(); if (sudoPw) sudoFill(sudoPw) }}>
+              <input className="input" type="password" autoFocus placeholder="sudo password" value={sudoPw} onChange={(e) => setSudoPw(e.target.value)} style={{ flex: 1, minWidth: 0 }} />
+              <button className="btn primary" disabled={!sudoPw || sudoBusy}>Save & Enter</button>
+            </form>
+          )}
+          <button className="tb-btn" title="Dismiss" onClick={() => setSudoAsk(false)}><X size={13} /></button>
+          {sudoEdit && <div className="term-sudo-note">Saved in the Keychain. Next time SSH OS asks for {sudoInfo.method === 'password' ? 'your device password' : sudoInfo.method} and types it for you.</div>}
+        </div>
+      )}
+      {touch && (
+        <form className="term-compose" onSubmit={sendLine}>
+          <input
+            ref={composeRef}
+            value={line}
+            onChange={(e) => onCompose(e.target.value)}
+            placeholder="Type a command…"
+            autoCapitalize="off"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
+            enterKeyHint="send"
+            aria-label="Command"
+          />
+          <button type="submit" aria-label="Send">↵</button>
+        </form>
+      )}
       {touch && (
         <div className="term-keys" onPointerDown={(e) => e.preventDefault()}>
           <button onClick={() => key('\x1b')}>esc</button>
           <button onClick={() => key('\t')}>tab</button>
-          <button className={ctrl ? 'on' : ''} onClick={() => { ctrlRef.current = !ctrlRef.current; setCtrl(ctrlRef.current); term.current?.focus() }}>ctrl</button>
+          <button className={ctrl ? 'on' : ''} onClick={() => { ctrlRef.current = !ctrlRef.current; setCtrl(ctrlRef.current); if (document.activeElement !== composeRef.current) term.current?.focus() }}>ctrl</button>
           <button onClick={() => key('\x03')}>^C</button>
           <button onClick={() => key('\x1b[D')}>←</button>
           <button onClick={() => key('\x1b[B')}>↓</button>

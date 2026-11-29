@@ -22,3 +22,21 @@ export const usePhoneNav = create<{ home: boolean; setHome: (v: boolean) => void
   home: true,
   setHome: (home) => set({ home }),
 }))
+
+/**
+ * Touch devices: keep CSS variables in sync with the visible part of the screen, so full-screen
+ * apps end above the on-screen keyboard instead of disappearing behind it.
+ */
+export function trackVisualViewport() {
+  const vv = window.visualViewport
+  if (!vv || !isTouch()) return
+  const root = document.documentElement
+  const update = () => {
+    root.style.setProperty('--vvh', `${Math.round(vv.height)}px`)
+    root.style.setProperty('--vvtop', `${Math.round(vv.offsetTop)}px`)
+    root.classList.toggle('kb-open', window.innerHeight - vv.height > 120)
+  }
+  update()
+  vv.addEventListener('resize', update)
+  vv.addEventListener('scroll', update)
+}

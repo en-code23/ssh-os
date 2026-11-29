@@ -15,6 +15,8 @@ export interface ServerConfig {
   privateKeyPath?: string
   passphrase?: string
   hasPassphrase?: boolean
+  /** a separate sudo password is saved (typed after Touch ID / Face ID / Windows Hello) */
+  hasSudoPassword?: boolean
   color: string
   group?: string
   defaultPath?: string

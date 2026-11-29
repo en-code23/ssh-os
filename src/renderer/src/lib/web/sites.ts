@@ -252,33 +252,41 @@ export async function saveOtherMeta(hostId: string, home: string, domain: string
  * so its visits show up in the statistics. The new file is checked with `caddy adapt` first, a
  * backup is kept and the old file comes back if Caddy refuses to reload.
  */
-export function enableLogCommand(domain: string) {
-  if (!validDomain(domain)) throw new Error('invalid domain')
+export function enableLogCommand(domains: string[]) {
+  domains = domains.filter((d) => validDomain(d))
+  if (!domains.length) throw new Error('invalid domain')
   const py = CADDY_BLOCKS_PY + String.raw`
 import sys
-p, host = sys.argv[1], sys.argv[2]
+p, wanted = sys.argv[1], sys.argv[2:]
 lines = open(p, encoding="utf-8").read().split("\n")
+todo, done = [], []
 for b in blocks(lines):
-    if host in hosts_of(b["head"]):
-        if any(l.split()[0] in ("log", "log{") for l in b["body"] if l.split()):
-            sys.stderr.write("Logging is already on for " + host + "\n"); sys.exit(3)
-        if lines[b["end"]].strip() != "}":
-            sys.stderr.write("Could not safely edit the block of " + host + "; add a log line by hand.\n"); sys.exit(4)
-        ind = "\t"
-        for l in lines[b["start"] + 1:b["end"]]:
-            if l.strip(): ind = l[:len(l) - len(l.lstrip())] or "\t"; break
-        lines[b["end"]:b["end"]] = ["", ind + "# visitor statistics (added by SSH OS)", ind + "log {", ind * 2 + "format json", ind + "}"]
-        sys.stdout.write("\n".join(lines)); sys.exit(0)
-sys.stderr.write("No block for " + host + " in " + p + "\n"); sys.exit(2)
+    hs = hosts_of(b["head"])
+    if not any(h in wanted for h in hs): continue
+    if any(l.split()[0] in ("log", "log{") for l in b["body"] if l.split()):
+        done.append(hs[0]); continue
+    if lines[b["end"]].strip() != "}":
+        sys.stderr.write("Skipping " + hs[0] + ": its block could not be edited safely.\n"); continue
+    todo.append((b, hs[0]))
+if not todo:
+    sys.stderr.write("Nothing to change: statistics are already on" + (" for " + ", ".join(done) if done else "") + ".\n"); sys.exit(3)
+for b, h in sorted(todo, key=lambda x: -x[0]["end"]):
+    ind = "\t"
+    for l in lines[b["start"] + 1:b["end"]]:
+        if l.strip(): ind = l[:len(l) - len(l.lstrip())] or "\t"; break
+    lines[b["end"]:b["end"]] = ["", ind + "# visitor statistics (added by SSH OS)", ind + "log {", ind * 2 + "format json", ind + "}"]
+    sys.stderr.write("Statistics on for " + h + "\n")
+sys.stdout.write("\n".join(lines))
 `
-  const d = shq(domain)
+  const d = domains.map(shq).join(' ')
+  const label = domains.length === 1 ? domains[0] : `${domains.length} websites`
   // subshell: the Terminal types this into the login shell, which must survive an error
   return '(' + [
     `set -e`,
     `T=$(mktemp)`,
     `python3 -c ${shq(py)} ${CADDY_FILE} ${d} > "$T"`,
     `caddy adapt --config "$T" --adapter caddyfile >/dev/null`,
-    `echo "SSH OS turns on visitor statistics for "${d}". You'll be asked for your password."`,
+    `echo ${shq(`SSH OS turns on visitor statistics for ${label}. You'll be asked for your password once.`)}`,
     `sudo cp -p ${CADDY_FILE} ${CADDY_FILE}.before-sshos-log`,
     `sudo cp "$T" ${CADDY_FILE}`,
     `rm -f "$T"`,

@@ -55,6 +55,14 @@ export function sendWinAction(winId: string, action: string) {
 
 type Dir = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
 
+/** Phone: apps with a sidebar show it as its own screen (list), and the content as another (detail). */
+const LIST_SEL = '.window-body > .split > .sidebar, .window-body > .row > .web-side, .codex-chat > .codex-side'
+/** taps on these inside the list open the detail screen */
+const ITEM_SEL = '.sb-item, .server-row, .web-item, .codex-thread, .web-side .btn, .codex-side .btn, .sidebar .btn'
+/** apps that open on their content instead of the list */
+const DETAIL_FIRST = new Set(['finder', 'console'])
+const LIST_NAMES: Record<string, string> = { finder: 'Places', servers: 'Servers', settings: 'Settings', minecraft: 'Servers', terraria: 'Servers', websites: 'Websites', codex: 'Chats', console: 'Logs' }
+
 export const Window = memo(function Window({ win }: { win: Win }) {
   const focused = useStore((s) => s.focusedId === win.id)
   const dockSize = useStore((s) => s.settings.dockSize)
@@ -67,6 +75,28 @@ export const Window = memo(function Window({ win }: { win: Win }) {
   const prevMax = useRef(win.maximized)
   const phone = usePhone()
   const phoneHome = usePhoneNav((s) => s.home)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const startsOnDetail = DETAIL_FIRST.has(win.app) || ['create', 'addNew', 'folder', 'path', 'hostId'].some((k) => !!(win.props as Record<string, unknown>)?.[k])
+  const [pane, setPane] = useState<'list' | 'detail'>(startsOnDetail ? 'detail' : 'list')
+  const [hasList, setHasList] = useState(false)
+  useEffect(() => {
+    if (!phone || !bodyRef.current) return
+    const check = () => setHasList(!!bodyRef.current?.querySelector(LIST_SEL))
+    check()
+    const mo = new MutationObserver(check)
+    mo.observe(bodyRef.current, { childList: true, subtree: true })
+    return () => mo.disconnect()
+  }, [phone])
+  const onBodyClick = (e: React.MouseEvent) => {
+    if (!phone || pane !== 'list') return
+    const t = e.target as HTMLElement
+    const list = t.closest(LIST_SEL)
+    if (list && t.closest(ITEM_SEL) && !t.closest('.eject, .codex-thread-x, input, select')) setTimeout(() => setPane('detail'), 0)
+  }
+  const back = () => {
+    if (hasList && pane === 'detail') setPane('list')
+    else usePhoneNav.getState().setHome(true)
+  }
 
   useEffect(() => {
     if (prevMax.current !== win.maximized) {
@@ -159,7 +189,7 @@ export const Window = memo(function Window({ win }: { win: Win }) {
 
   return (
     <div
-      className={`window ${focused ? 'focused' : ''} ${win.minimized ? 'minimized' : ''} ${meta.unified ? 'unified' : ''} ${animating ? 'animating' : ''}`}
+      className={`window ${focused ? 'focused' : ''} ${win.minimized ? 'minimized' : ''} ${meta.unified ? 'unified' : ''} ${animating ? 'animating' : ''} ${phone && hasList ? `pane-${pane}` : ''}`}
       style={style}
       onPointerDownCapture={() => focusWindow(win.id)}
       data-win={win.id}
@@ -169,8 +199,8 @@ export const Window = memo(function Window({ win }: { win: Win }) {
         toggleMaximize(win.id)
       }}>
         {phone && (
-          <button className="phone-back" onClick={() => usePhoneNav.getState().setHome(true)} aria-label="Home">
-            <ChevronLeft size={20} strokeWidth={2.5} /> Home
+          <button className="phone-back" onClick={back} aria-label={hasList && pane === 'detail' ? 'Back' : 'Home'}>
+            <ChevronLeft size={20} strokeWidth={2.5} /> {hasList && pane === 'detail' ? LIST_NAMES[win.app] ?? 'Back' : 'Home'}
           </button>
         )}
         <div className="traffic" style={phone ? { display: 'none' } : undefined}>
@@ -191,7 +221,7 @@ export const Window = memo(function Window({ win }: { win: Win }) {
           <div className="title">{title}</div>
         )}
       </div>
-      <div className="window-body">
+      <div className="window-body" ref={bodyRef} onClickCapture={onBodyClick}>
         <TitlebarCtx.Provider value={titleEl}>
           <AppErrorBoundary name={meta.name}>
             <Comp win={win} />

@@ -15,9 +15,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.6.6</string>
+	<string>2.6.7</string>
 	<key>CFBundleVersion</key>
-	<string>2.6.6</string>
+	<string>2.6.7</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>
@@ -48,5 +48,7 @@
 	<true/>
 	<key>UISupportsDocumentBrowser</key>
 	<false/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>SSH OS uses Face ID before it types a saved password for you (for example for sudo in the Terminal).</string>
 </dict>
 </plist>

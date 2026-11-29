@@ -169,6 +169,29 @@ impl Store {
         Some(PathBuf::from(p))
     }
 
+    /// Password typed for `sudo` on this server: the one saved for sudo, else the login password.
+    pub fn sudo_password(&self, id: &str) -> Option<String> {
+        let sec = Self::secret(id);
+        let get = |k: &str| sec.get(k).and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(String::from);
+        get("sudoPassword").or_else(|| get("password"))
+    }
+
+    /// (saved for sudo, login password saved)
+    pub fn sudo_state(&self, id: &str) -> (bool, bool) {
+        let sec = Self::secret(id);
+        let has = |k: &str| sec.get(k).and_then(|v| v.as_str()).map(|s| !s.is_empty()).unwrap_or(false);
+        (has("sudoPassword"), has("password"))
+    }
+
+    pub fn set_sudo_password(&self, id: &str, pw: Option<&str>) {
+        let mut sec = Self::secret(id);
+        match pw.filter(|p| !p.is_empty()) {
+            Some(p) => { sec.insert("sudoPassword".into(), json!(p)); }
+            None => { sec.remove("sudoPassword"); }
+        }
+        Self::set_secret(id, &sec);
+    }
+
     fn secret(id: &str) -> Map<String, Value> {
         if let Some(f) = Self::test_secrets_file() {
             let all: Value = std::fs::read_to_string(f).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| json!({}));
@@ -205,6 +228,7 @@ impl Store {
     fn public(s: &Value, sec: &Map<String, Value>) -> Value {
         let mut o = s.as_object().cloned().unwrap_or_default();
         o.insert("hasPassword".into(), json!(sec.get("password").and_then(|v| v.as_str()).map(|s| !s.is_empty()).unwrap_or(false)));
+        o.insert("hasSudoPassword".into(), json!(sec.get("sudoPassword").and_then(|v| v.as_str()).map(|s| !s.is_empty()).unwrap_or(false)));
         o.insert("hasPassphrase".into(), json!(sec.get("passphrase").and_then(|v| v.as_str()).map(|s| !s.is_empty()).unwrap_or(false)));
         Value::Object(o)
     }
@@ -247,7 +271,7 @@ impl Store {
                 sec.insert(k.into(), json!(v));
             }
         }
-        for k in ["password", "passphrase", "hasPassword", "hasPassphrase", "clearPassword", "secret"] {
+        for k in ["password", "passphrase", "hasPassword", "hasPassphrase", "hasSudoPassword", "sudoPassword", "clearPassword", "secret"] {
             o.remove(k);
         }
         o.insert("id".into(), json!(id));

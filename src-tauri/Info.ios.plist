@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>SSH OS uses Face ID before it types a saved password for you (for example for sudo in the Terminal).</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>SSH OS connects to servers on your local network (for example a Raspberry Pi or a home server) over SSH, SFTP and FTP.</string>
 	<key>UIFileSharingEnabled</key>

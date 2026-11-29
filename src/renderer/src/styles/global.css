@@ -693,9 +693,49 @@ mark { background: color-mix(in srgb, var(--yellow) 60%, transparent); color: in
 .term-keys button { flex-shrink: 0; min-width: 40px; height: 34px; padding: 0 10px; border-radius: 8px; border: 0; background: rgba(255,255,255,.14); color: #fff; font: 500 14px ui-monospace, Menlo, monospace; }
 .term-keys button:active { background: rgba(255,255,255,.3); }
 .term-keys button.on { background: var(--accent); }
-.desktop.phone { position: fixed; inset: 0; width: auto; height: auto; }
+.desktop.phone { position: fixed; left: 0; right: 0; top: var(--vvtop, 0px); bottom: auto; width: auto; height: var(--vvh, 100%); }
+.desktop.phone .window { position: absolute !important; }
+.kb-open .desktop.phone .window { padding-bottom: 0; }
 .phone .window { box-sizing: border-box; }
 
 /* iPad: keep the menu bar below the iOS status bar (env() is 0 on desktop) */
 .desktop:not(.phone) { top: env(safe-area-inset-top, 0px); overflow: visible; }
 .desktop:not(.phone) > .wallpaper { top: calc(-1 * env(safe-area-inset-top, 0px)); }
+
+/* phone: list and detail are separate screens */
+.phone .window.pane-list .window-body > .split > :not(.sidebar),
+.phone .window.pane-list .window-body > .row > .web-side ~ *,
+.phone .window.pane-list .codex-chat > .codex-side ~ * { display: none !important; }
+.phone .window.pane-detail .window-body > .split > .sidebar,
+.phone .window.pane-detail .window-body > .row > .web-side,
+.phone .window.pane-detail .codex-chat > .codex-side { display: none !important; }
+.phone .window.pane-list .window-body > .split > .sidebar,
+.phone .window.pane-list .window-body > .row > .web-side,
+.phone .window.pane-list .codex-chat > .codex-side { max-height: none; flex: 1; border-bottom: 0; padding: 8px 12px !important; }
+.phone .window.pane-list .sb-item, .phone .window.pane-list .web-item, .phone .window.pane-list .codex-thread { min-height: 46px; font-size: 16px; border-radius: 10px; }
+.phone .window.pane-list .server-row { padding: 10px; }
+.phone .window.pane-list .sb-section { font-size: 13px; padding-top: 14px; }
+/* phone forms: label above the field */
+.phone .form-row { grid-template-columns: 1fr !important; gap: 4px; }
+.phone .form-row > label:first-child { text-align: left; font-size: 13px; color: var(--text-2); }
+.phone .form-row > label:first-child:empty { display: none; }
+
+/* phone: Tools folder */
+.phone-folder { width: 60px; height: 60px; border-radius: 15px; background: rgba(255,255,255,.28); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 7px; box-sizing: border-box; }
+.phone-folder > * { width: 22px !important; height: 22px !important; border-radius: 6px !important; }
+.phone-folder-open { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.25); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; animation: phone-fade .15s ease; }
+.phone-folder-title { color: #fff; font: 700 26px -apple-system, sans-serif; text-shadow: 0 1px 3px rgba(0,0,0,.3); }
+.phone-folder-panel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px 18px; padding: 22px; border-radius: 30px; background: rgba(255,255,255,.22); }
+@keyframes phone-fade { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+
+/* phone terminal: visible input line above the key bar */
+.term-compose { display: flex; gap: 6px; padding: 6px 6px 0; background: rgba(0,0,0,.35); flex-shrink: 0; }
+.term-compose input { flex: 1; min-width: 0; height: 36px; border-radius: 10px; border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.08); color: #fff; padding: 0 12px; font: 16px ui-monospace, Menlo, monospace; outline: none; }
+.term-compose input:focus { border-color: var(--accent); }
+.term-compose button { width: 44px; height: 36px; border-radius: 10px; border: 0; background: var(--accent); color: #fff; font-size: 18px; }
+
+/* terminal: sudo password bar */
+.term-sudo { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--menu-bg, rgba(40,40,44,.92)); color: var(--text); box-shadow: 0 8px 30px rgba(0,0,0,.35); border: 1px solid var(--border); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); max-width: 560px; margin-left: auto; }
+.term-sudo.inline { position: static; margin: 6px; max-width: none; }
+.term-sudo-text { flex: 1; min-width: 120px; font-weight: 600; }
+.term-sudo-note { flex-basis: 100%; font-size: 11px; color: var(--text-2); }

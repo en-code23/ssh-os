@@ -1,6 +1,6 @@
 [package]
 name = "ssh-os"
-version = "2.6.6"
+version = "2.6.7"
 description = "A macOS-style desktop for your servers"
 edition = "2021"
 license = "MIT"
@@ -43,8 +43,19 @@ opt-level = "s"
 panic = "abort"
 strip = true
 
+# Touch ID / Face ID (LocalAuthentication)
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSString", "NSError"] }
+objc2-local-authentication = { version = "0.3", features = ["LAContext", "LAError", "LABiometryType", "block2"] }
+
+# Windows Hello
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Foundation", "Security_Credentials_UI", "Win32_Foundation", "Win32_System_WinRT"] }
+windows-future = "0.3"
+
 # iOS/iPadOS: the Keychain store needs its "protected" (data protection keychain) mode there
 [target.'cfg(target_os = "ios")'.dependencies]
 apple-native-keyring-store = { version = "1", features = ["protected"] }
 keyring-core = "1"
-objc2 = "0.6"

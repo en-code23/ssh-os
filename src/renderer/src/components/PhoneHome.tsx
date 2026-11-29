@@ -11,6 +11,8 @@ import { DriveIcon } from './Desktop'
 import type { AppId } from '../lib/store'
 
 const DOCK: AppId[] = ['finder', 'terminal', 'claude', 'servers']
+/** less-used apps live in a folder so the home screen stays calm */
+const TOOLS: AppId[] = ['editor', 'console', 'network', 'shortcuts', 'monitor']
 
 /** iPhone home screen: servers widget, app grid, dock and the open apps. */
 export function PhoneHome() {
@@ -22,12 +24,15 @@ export function PhoneHome() {
   const trFound = useTr((s) => anyTerraria(s))
   const setHome = usePhoneNav((s) => s.setHome)
   const [now, setNow] = useState(new Date())
+  const [folder, setFolder] = useState(false)
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(t) }, [])
 
   const apps: AppId[] = [...DOCK_ORDER]
   if (settings.showMinecraft === 'always' || (settings.showMinecraft !== 'never' && mcFound)) apps.splice(apps.indexOf('shortcuts'), 0, 'minecraft')
   if (settings.showTerraria === 'always' || (settings.showTerraria !== 'never' && trFound)) apps.splice(apps.indexOf('shortcuts'), 0, 'terraria')
-  const grid = apps.filter((a) => !DOCK.includes(a))
+  const grid = apps.filter((a) => !DOCK.includes(a) && !TOOLS.includes(a))
+  const tools = apps.filter((a) => TOOLS.includes(a))
+  const label = (id: AppId) => APPS[id].name.replace(' Servers', '').replace('System ', '').replace(' Utility', '').replace('Activity Monitor', 'Activity')
   const open = (id: AppId, opts?: any) => { launch(id, opts); setHome(false) }
 
   return (
@@ -73,10 +78,32 @@ export function PhoneHome() {
         {grid.map((id) => (
           <button key={id} className="phone-app" onClick={() => open(id)}>
             <AppIcon id={id} icon={APPS[id].icon} bg={APPS[id].bg} size={60} />
-            <span>{APPS[id].name.replace(' Servers', '').replace('System ', '').replace(' Utility', '')}</span>
+            <span>{label(id)}</span>
           </button>
         ))}
+        {tools.length > 0 && (
+          <button className="phone-app" onClick={() => setFolder(true)} aria-label="Tools">
+            <div className="phone-folder">
+              {tools.slice(0, 4).map((id) => <AppIcon key={id} id={id} icon={APPS[id].icon} bg={APPS[id].bg} size={22} />)}
+            </div>
+            <span>Tools</span>
+          </button>
+        )}
       </div>
+
+      {folder && (
+        <div className="phone-folder-open" onClick={() => setFolder(false)}>
+          <div className="phone-folder-title">Tools</div>
+          <div className="phone-folder-panel" onClick={(e) => e.stopPropagation()}>
+            {tools.map((id) => (
+              <button key={id} className="phone-app" onClick={() => { setFolder(false); open(id) }}>
+                <AppIcon id={id} icon={APPS[id].icon} bg={APPS[id].bg} size={60} />
+                <span>{label(id)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="phone-dock">
         {DOCK.map((id) => (

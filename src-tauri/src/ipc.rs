@@ -274,6 +274,38 @@ async fn dispatch(app: &AppHandle, st: &AppState, ch: &str, a: &[Value]) -> Resu
             store.set("quickCommands", a.first().cloned().unwrap_or(json!([])));
             Value::Null
         }
+        // ---------------- sudo password, typed after Touch ID / Face ID / Windows Hello
+        "sudo:info" => {
+            let (saved, login) = store.sudo_state(&s(a, 0));
+            json!({ "method": crate::biometric::method(), "saved": saved, "login": login })
+        }
+        "sudo:save" => {
+            store.set_sudo_password(&s(a, 0), Some(&s(a, 1)));
+            Value::Null
+        }
+        "sudo:forget" => {
+            store.set_sudo_password(&s(a, 0), None);
+            Value::Null
+        }
+        "sudo:fill" => {
+            // the password never goes through the web view: it is written straight into the terminal
+            let (server, tid) = (s(a, 0), s(a, 1));
+            let (server, tid) = (server.as_str(), tid.as_str());
+            if conns.terminal_server(tid).await.as_deref() != Some(server) {
+                bail!("This terminal does not belong to that server")
+            }
+            let pw = store.sudo_password(server).ok_or_else(|| anyhow!("NO_PASSWORD"))?;
+            let name = store.list_servers().as_array().and_then(|l| l.iter().find(|x| x["id"] == server).and_then(|x| x["name"].as_str().map(String::from))).unwrap_or_default();
+            #[cfg(windows)]
+            let hwnd = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize);
+            #[cfg(not(windows))]
+            let hwnd: Option<isize> = None;
+            if !crate::biometric::verify(format!("enter the sudo password for {name}"), hwnd).await? {
+                return Ok(json!(false));
+            }
+            conns.write_terminal(tid, &format!("{pw}\n")).await;
+            json!(true)
+        }
         "keys:generate" => {
             // ed25519 key made on this device; stored in the app data folder (0600)
             let id: String = s(a, 0).chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(64).collect();
