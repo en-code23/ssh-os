@@ -244,7 +244,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "npm run -- tauri ios xcode-script -v --platform \"${PLATFORM_DISPLAY_NAME:?}\" --sdk-root \"${SDKROOT:?}\" --framework-search-paths \"${FRAMEWORK_SEARCH_PATHS:?}\" --header-search-paths \"${HEADER_SEARCH_PATHS:?}\" --gcc-preprocessor-definitions \"${GCC_PREPROCESSOR_DEFINITIONS:-}\" --configuration \"${CONFIGURATION:?}\" ${FORCE_COLOR} ${ARCHS:?}\n";
+			shellScript = "# Xcode starts scripts with a minimal PATH: add rustup (needs to win over Homebrew's Rust, which has no iOS targets), Homebrew, nvm and Volta\nexport PATH=\"$HOME/.cargo/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.volta/bin:$PATH\"\n[ -s \"$HOME/.nvm/nvm.sh\" ] && ! command -v npm >/dev/null && . \"$HOME/.nvm/nvm.sh\"\nOPTS=\"$SRCROOT/.tauri/cli-options-server.json\"\nADDR=$(sed -n 's/.*\"addr\":\"\\([^\"]*\\)\".*/\\1/p' \"$OPTS\" 2>/dev/null)\nif [ -z \"$ADDR\" ] || ! nc -z \"${ADDR%:*}\" \"${ADDR##*:}\" 2>/dev/null; then\n  echo \"error: Start Xcode from the terminal instead: run 'npm run ios:open' in the ssh-os folder, keep it running, then build here.\"\n  exit 1\nfi\nnpm run -- tauri ios xcode-script -v --platform \"${PLATFORM_DISPLAY_NAME:?}\" --sdk-root \"${SDKROOT:?}\" --framework-search-paths \"${FRAMEWORK_SEARCH_PATHS:?}\" --header-search-paths \"${HEADER_SEARCH_PATHS:?}\" --gcc-preprocessor-definitions \"${GCC_PREPROCESSOR_DEFINITIONS:-}\" --configuration \"${CONFIGURATION:?}\" ${FORCE_COLOR} ${ARCHS:?}\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

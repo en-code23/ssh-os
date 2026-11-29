@@ -12,7 +12,8 @@
     "build": "tauri build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "tauri": "tauri",
-    "ios:build": "PATH=\"$HOME/.cargo/bin:$PATH\" tauri ios build"
+    "ios:build": "PATH=\"$HOME/.cargo/bin:$PATH\" tauri ios build",
+    "ios:open": "PATH=\"$HOME/.cargo/bin:$PATH\" tauri ios build --debug --open"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4",
