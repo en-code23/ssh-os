@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Download, FolderOpen, Globe, HardDrive, KeyRound, Plus, Search, Server, Terminal as TermIcon, Activity, Trash2, Pickaxe, Copy } from 'lucide-react'
 import type { ServerConfig } from '../../../shared/types'
 import { api, shq } from '../lib/api'
-import { OS_LABEL, powershell, serverOs, useServerOs } from '../lib/os'
+import { OS_LABEL, powershell, psq, serverOs, useServerOs } from '../lib/os'
 import { confirm, disconnectServer, ensureConnected, refreshServers, toast, updateWindow, useStore, Win } from '../lib/store'
 import { Toolbar } from '../components/Window'
 import { Segmented, Spinner, useMenu } from '../components/ui'
@@ -208,7 +208,7 @@ function ServerForm({ server, onSaved, onDelete }: { server: ServerConfig | null
       // Windows keeps the keys of administrators in ProgramData (with strict permissions), others in ~/.ssh
       const r = serverOs(server!.id) === 'windows'
         ? await api.exec(server!.id, powershell([
-          `$k = '${k.publicKey.replace(/'/g, '')}'`,
+          `$k = ${psq(k.publicKey)}`,
           `$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)`,
           `if ($admin) { $f = "$env:ProgramData\\ssh\\administrators_authorized_keys" } else { $d = "$env:USERPROFILE\\.ssh"; New-Item -ItemType Directory -Force $d | Out-Null; $f = "$d\\authorized_keys" }`,
           `if (-not (Test-Path $f) -or -not (Select-String -Path $f -SimpleMatch $k -Quiet)) { Add-Content -Path $f -Value $k -Encoding ascii }`,

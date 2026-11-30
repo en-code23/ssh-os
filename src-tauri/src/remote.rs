@@ -950,7 +950,11 @@ impl Conns {
         let (mut rd, wr) = ch.split();
         if let Some(c) = cwd.filter(|c| !c.is_empty()) {
             let windows = self.states.lock().unwrap().get(id).map(|st| st["os"] == "windows").unwrap_or(false);
-            if windows {
+            // a folder name with characters cmd.exe or PowerShell would interpret ($, %, quotes,
+            // backticks) is never typed: the terminal then simply starts in the home folder
+            let unsafe_win = c.chars().any(|ch| ch.is_control() || matches!(ch, '"' | '$' | '`' | '%' | '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}' | '\u{201C}' | '\u{201D}'));
+            if windows && unsafe_win {
+            } else if windows {
                 // SFTP path /C:/Users/x -> C:\Users\x; lines that work in both cmd.exe and PowerShell
                 let p = c.trim_start_matches('/').replace('/', "\\");
                 let drive: String = p.chars().take(2).collect();

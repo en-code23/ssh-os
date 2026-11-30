@@ -34,5 +34,8 @@ export function powershell(script: string) {
 /** Windows SFTP paths look like /C:/Users/name; this turns them into C:\Users\name for commands. */
 export const winPath = (p: string) => p.replace(/^\/([A-Za-z]:)/, '$1').replace(/\//g, '\\')
 
-/** PowerShell single-quoted string */
-export const psq = (s: string) => `'${s.replace(/'/g, "''")}'`
+/**
+ * PowerShell single-quoted string. PowerShell also treats the typographic single quotes
+ * (‘ ’ ‚ ‛) as quote characters, so every one of them is doubled too.
+ */
+export const psq = (s: string) => `'${s.replace(/[\u0027\u2018\u2019\u201A\u201B]/g, (m) => m + m)}'`
