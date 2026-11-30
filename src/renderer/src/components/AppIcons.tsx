@@ -16,6 +16,20 @@ const TOMATO = '#ff5b3a'
 const ink = (w = 5) => ({ stroke: INK, strokeWidth: w, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const })
 
 const ICONS: Record<string, { tile: string; art: ReactNode }> = {
+  // SSH OS itself: a server drive with a prompt on its label (same drawing as the app icon)
+  sshos: {
+    tile: '#2f55e4',
+    art: (
+      <>
+        <rect x="16" y="26" width="68" height="47" rx="6.5" fill={PAPER} {...ink(4.8)} />
+        <rect x="20.4" y="30.4" width="59.2" height="18" rx="2.8" fill={GOLD} />
+        <path d="M16 50.5h68" {...ink(4.2)} />
+        <path d="M28 33.5l7.5 6-7.5 6M41.6 45.3h13.6" fill="none" {...ink(4.6)} />
+        <path d="M26.6 62h30.4" {...ink(4.2)} />
+        <circle cx="72" cy="62" r="3.6" fill={MINT} stroke={INK} strokeWidth="2.2" />
+      </>
+    ),
+  },
   // a folder with a prompt on it: files on a server
   finder: {
     tile: '#3a6df0',

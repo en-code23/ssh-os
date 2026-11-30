@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Download, FolderOpen, LogIn, LogOut, Pencil, Play, Plus, RefreshCw, Trash2, UserRound } from 'lucide-react'
+import { Check, Download, FolderOpen, History, LogIn, LogOut, Pencil, Play, Plus, RefreshCw, Search, Trash2, UserRound } from 'lucide-react'
 import { api, shq } from '../lib/api'
 import { confirm, ensureConnected, prompt, toast, useStore, Win } from '../lib/store'
 import { useMc } from '../lib/mc/store'
-import { Segmented, Spinner, Switch } from '../components/ui'
+import { AppIcon, Segmented, Spinner, Switch } from '../components/ui'
 import { Toolbar } from '../components/Window'
 import { Row, Section, useTaskRunner } from './minecraft/common'
 import { launch } from './launch'
+import { claudeHistory, type ClaudeSession } from '../lib/web/sites'
 
 /**
  * Claude Code on an SSH server: install/update it with Anthropic's installer, keep several
@@ -263,7 +264,7 @@ done; echo ok`)
         ) : (
           <>
             <div className="row" style={{ gap: 14, marginBottom: 18 }}>
-              <div className="server-avatar" style={{ width: 52, height: 52, borderRadius: 13, background: 'linear-gradient(135deg,#e08a65,#b85c38)', color: '#fff', fontWeight: 800, fontSize: 24, display: 'grid', placeItems: 'center' }}>✳</div>
+              <AppIcon id="claude" icon={Play} bg="#d9774f" size={52} />
               <div className="grow">
                 <div style={{ fontSize: 18, fontWeight: 700 }}>Claude Code on {servers.find((s) => s.id === hostId)?.name}</div>
                 <div className="small muted">Anthropic’s coding agent, running on the server: it reads and edits files in a folder you choose and runs commands there.</div>
@@ -340,10 +341,71 @@ done; echo ok`)
                 </div>
               </Section>
             )}
+
+            {installed && activeAcc && hostId && (
+              <RecentSessions
+                key={hostId + activeAcc.id}
+                hostId={hostId}
+                accountName={activeAcc.name}
+                configDir={activeAcc.dir || `${st.home}/.claude`}
+                home={st.home}
+                resume={(sess) => launch('terminal', { serverId: hostId, forceNew: true, props: { cwd: sess.cwd || st.home, command: `${envFor(activeAcc)}${shq(st.path)} --resume ${shq(sess.id)}` } })}
+              />
+            )}
           </>
         )}
       </div>
       {runner.el}
     </>
+  )
+}
+
+const ago = (t: number) => {
+  const d = (Date.now() - t) / 1000
+  return d < 60 ? 'just now' : d < 3600 ? `${Math.floor(d / 60)} min ago` : d < 86400 ? `${Math.floor(d / 3600)} h ago` : d < 7 * 86400 ? `${Math.floor(d / 86400)} days ago` : new Date(t).toLocaleDateString()
+}
+
+/** Earlier conversations of the active account in every folder, with a button to pick each one up again. */
+function RecentSessions({ hostId, accountName, configDir, home, resume }: { hostId: string; accountName: string; configDir: string; home: string; resume: (s: ClaudeSession) => void }) {
+  const [list, setList] = useState<ClaudeSession[] | null>(null)
+  const [q, setQ] = useState('')
+  const [all, setAll] = useState(false)
+  const load = () => { setList(null); claudeHistory(hostId, { configDir, limit: 60 }).then(setList).catch(() => setList([])) }
+  useEffect(load, [hostId, configDir]) // eslint-disable-line
+  const short = (p: string) => (p === home ? '~' : p.startsWith(home + '/') ? '~' + p.slice(home.length) : p)
+  const shown = (list ?? []).filter((s) => !q || `${s.title} ${s.cwd}`.toLowerCase().includes(q.toLowerCase()))
+  const visible = all || q ? shown : shown.slice(0, 8)
+  return (
+    <Section
+      title="Recent sessions"
+      help={`Conversations of “${accountName}” in every folder, newest first. Resume opens a Terminal tab in the folder the conversation ran in and continues it.`}
+      right={<button className="tb-btn" title="Refresh" onClick={load}><RefreshCw size={12} /></button>}
+    >
+      {list && list.length > 8 && (
+        <div className="group-row">
+          <div className="search" style={{ width: '100%' }}><Search size={13} /><input placeholder="Search titles and folders" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        </div>
+      )}
+      {list === null ? <div className="group-row"><Spinner size={12} /></div> : list.length === 0 ? (
+        <div className="group-row small muted">No conversations yet. Sessions you start (here or with “claude” in a terminal) show up here.</div>
+      ) : visible.length === 0 ? (
+        <div className="group-row small muted">Nothing matches “{q}”.</div>
+      ) : visible.map((s) => (
+        <div key={s.id} className="group-row" style={{ gap: 12 }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }} title={s.title}>{s.title}</div>
+            <div className="small muted" style={{ display: 'flex', gap: 6, minWidth: 0 }}>
+              <span className="mono" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={s.cwd}>{s.cwd ? short(s.cwd) : 'folder unknown'}</span>
+              <span style={{ flexShrink: 0 }}>· {ago(s.when)}</span>
+            </div>
+          </div>
+          {s.cwd && <button className="tb-btn" title={`Open ${s.cwd} in Finder`} onClick={() => launch('finder', { serverId: hostId, forceNew: true, props: { path: s.cwd } })}><FolderOpen size={14} /></button>}
+          <button className="btn" onClick={() => resume(s)}><History size={12} /> Resume</button>
+        </div>
+      ))}
+      {!q && !all && shown.length > 8 && (
+        <div className="group-row" style={{ justifyContent: 'center' }}><button className="btn" onClick={() => setAll(true)}>Show all {shown.length}</button></div>
+      )}
+    </Section>
   )
 }

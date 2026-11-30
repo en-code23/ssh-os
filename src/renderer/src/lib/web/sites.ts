@@ -490,36 +490,53 @@ export async function siteStats(hostId: string, domains: string[], days = 30): P
 
 // ------------------------------------------------------------------ agent sessions
 
-export interface ClaudeSession { id: string; when: number; title: string }
+export interface ClaudeSession { id: string; when: number; title: string; cwd: string }
 
-/** Claude Code conversations started in a folder (active Claude account), newest first. */
-export async function claudeSessions(hostId: string, dir: string): Promise<ClaudeSession[]> {
+/**
+ * Claude Code conversations of an account, newest first. Only the lines that matter are parsed
+ * (titles, the first prompt, the folder), so long conversations stay cheap to read.
+ * `configDir` defaults to the active account; `cwd` limits the list to one folder.
+ */
+export async function claudeHistory(hostId: string, opts: { configDir?: string; cwd?: string; limit?: number } = {}): Promise<ClaudeSession[]> {
+  const cfg = opts.configDir ? shq(opts.configDir) : '"$C"'
   const r = await run(hostId, `C=$(cat "$HOME/.sshos/claude/active" 2>/dev/null); C=\${C:-$HOME/.claude}
-python3 -c '
+python3 -c ${shq(String.raw`
 import os, sys, json, re, glob
-base, cwd = sys.argv[1], sys.argv[2]
-cand = os.path.join(base, "projects", re.sub(r"[^A-Za-z0-9]", "-", cwd))
+base, want, limit = sys.argv[1], sys.argv[2], int(sys.argv[3])
+pat = os.path.join(base, "projects", re.sub(r"[^A-Za-z0-9]", "-", want) if want else "*", "*.jsonl")
+files = sorted(glob.glob(pat), key=lambda f: -os.path.getmtime(f))
 out = []
-for f in glob.glob(os.path.join(cand, "*.jsonl")):
-    title = ""
+for f in files:
+    if len(out) >= limit: break
+    title = custom = first = cwd = ""
     try:
         with open(f, encoding="utf-8", errors="replace") as fh:
-            for i, line in enumerate(fh):
-                if i > 400: break
-                try: j = json.loads(line)
-                except Exception: continue
-                if j.get("type") == "summary" and j.get("summary"): title = j["summary"]; break
-                if j.get("type") == "user" and not title:
-                    c = (j.get("message") or {}).get("content")
-                    if isinstance(c, list): c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
-                    if isinstance(c, str) and c.strip() and not c.startswith("<"): title = c.strip()
+            for line in fh:
+                if not cwd and '"cwd"' in line:
+                    m = re.search(r'"cwd":"((?:[^"\\]|\\.)*)"', line)
+                    if m: cwd = json.loads('"' + m.group(1) + '"')
+                if '"custom-title"' in line or '"ai-title"' in line or '"type":"summary"' in line or (not first and '"type":"user"' in line):
+                    try: j = json.loads(line)
+                    except Exception: continue
+                    t = j.get("type")
+                    if t == "custom-title": custom = j.get("customTitle") or custom
+                    elif t == "ai-title": title = j.get("aiTitle") or title
+                    elif t == "summary" and not title: title = j.get("summary") or ""
+                    elif t == "user" and not first:
+                        c = (j.get("message") or {}).get("content")
+                        if isinstance(c, list): c = " ".join(x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text")
+                        if isinstance(c, str) and c.strip() and not c.lstrip().startswith("<"): first = c.strip()
     except OSError: continue
-    out.append({"id": os.path.basename(f)[:-6], "when": int(os.path.getmtime(f) * 1000), "title": title[:140] or "Conversation"})
-out.sort(key=lambda x: -x["when"])
-print(json.dumps(out[:12]))
-' "$C" ${shq(dir)}`)
+    if not (custom or title or first): continue
+    if want and cwd and os.path.normpath(cwd) != os.path.normpath(want): continue
+    out.append({"id": os.path.basename(f)[:-6], "when": int(os.path.getmtime(f) * 1000), "title": (custom or title or first)[:160], "cwd": cwd})
+print(json.dumps(out))
+`)} ${cfg} ${shq(opts.cwd ?? '')} ${opts.limit ?? 40}`, 60000)
   try { return JSON.parse(r.stdout.trim().split('\n').pop() || '[]') } catch { return [] }
 }
+
+/** Claude Code conversations started in a folder (active Claude account), newest first. */
+export const claudeSessions = (hostId: string, dir: string) => claudeHistory(hostId, { cwd: dir, limit: 12 })
 
 /** prefix for running Claude Code with the active account */
 export const CLAUDE_ENV = `C=$(cat "$HOME/.sshos/claude/active" 2>/dev/null); [ -n "$C" ] && export CLAUDE_CONFIG_DIR="$C"; CL=$(command -v claude || echo "$HOME/.local/bin/claude");`

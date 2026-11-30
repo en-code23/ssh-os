@@ -12,13 +12,13 @@ const ACCENTS = ['#0a84ff', '#bf5af2', '#ff375f', '#ff453a', '#ff9f0a', '#ffd60a
 type Pane = 'appearance' | 'wallpaper' | 'dock' | 'finder' | 'terminal' | 'shortcuts' | 'updates'
 
 const PANES: { id: Pane; label: string; icon: any; bg: string }[] = [
-  { id: 'appearance', label: 'Appearance', icon: Palette, bg: 'linear-gradient(180deg,#3a3a3c,#1c1c1e)' },
-  { id: 'wallpaper', label: 'Wallpaper', icon: Image, bg: 'linear-gradient(180deg,#64d2ff,#0a84ff)' },
-  { id: 'dock', label: 'Desktop & Dock', icon: Monitor, bg: 'linear-gradient(180deg,#3a3a3c,#1c1c1e)' },
-  { id: 'finder', label: 'Finder', icon: FolderOpen, bg: 'linear-gradient(180deg,#5ac8fa,#007aff)' },
-  { id: 'terminal', label: 'Terminal', icon: SquareTerminal, bg: 'linear-gradient(180deg,#48484a,#1c1c1e)' },
-  { id: 'shortcuts', label: 'Keyboard', icon: Keyboard, bg: 'linear-gradient(180deg,#a1a1a6,#636366)' },
-  { id: 'updates', label: 'Software Update', icon: RefreshCw, bg: 'linear-gradient(180deg,#a1a1a6,#636366)' },
+  { id: 'appearance', label: 'Appearance', icon: Palette, bg: '#1c1c1e' },
+  { id: 'wallpaper', label: 'Wallpaper', icon: Image, bg: '#0a84ff' },
+  { id: 'dock', label: 'Desktop & Dock', icon: Monitor, bg: '#1c1c1e' },
+  { id: 'finder', label: 'Finder', icon: FolderOpen, bg: '#007aff' },
+  { id: 'terminal', label: 'Terminal', icon: SquareTerminal, bg: '#1c1c1e' },
+  { id: 'shortcuts', label: 'Keyboard', icon: Keyboard, bg: '#636366' },
+  { id: 'updates', label: 'Software Update', icon: RefreshCw, bg: '#636366' },
 ]
 
 export function SettingsApp({ win }: { win: Win }) {
@@ -36,7 +36,7 @@ export function SettingsApp({ win }: { win: Win }) {
           </div>
         ))}
         <div className="sb-item" onClick={() => launch('servers')}>
-          <AppIcon icon={Server} bg="linear-gradient(180deg,#34d399,#059669)" size={20} />
+          <AppIcon icon={Server} bg="#059669" size={20} />
           <span className="grow">Servers…</span>
         </div>
       </div>
@@ -202,7 +202,7 @@ function UpdatePane() {
       <div className="group-box" style={{ marginBottom: 16 }}>
         <div className="group-row" style={{ alignItems: 'flex-start', padding: '12px 0' }}>
           <div className="row" style={{ gap: 14, alignItems: 'flex-start' }}>
-            <AppIcon icon={RefreshCw} bg="linear-gradient(180deg,#a1a1a6,#636366)" size={44} />
+            <AppIcon icon={RefreshCw} bg="#636366" size={44} />
             <div>
               <b style={{ fontSize: 14 }}>
                 {status === 'unsupported' ? 'Updates are not available in this build'

@@ -14,7 +14,7 @@ export function About({ win }: { win: Win }) {
   if (win.props.tab === 'shortcuts') return <div className="grow scroll pad"><ShortcutList /></div>
   return (
     <div className="col" style={{ alignItems: 'center', padding: 24, gap: 6, textAlign: 'center' }}>
-      <AppIcon icon={Box} bg="linear-gradient(135deg,#0a84ff,#5e5ce6)" size={96} />
+      <AppIcon id="sshos" icon={Box} bg="#2f55e4" size={96} />
       <h2 style={{ margin: '12px 0 0', fontSize: 22 }}>SSH OS</h2>
       <div className="muted">Version {info?.version ?? '…'}</div>
       <div className="small muted" style={{ marginTop: 10, lineHeight: 1.6 }}>

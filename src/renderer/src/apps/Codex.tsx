@@ -4,7 +4,7 @@ import { api, shq } from '../lib/api'
 import { confirm, ensureConnected, toast, useStore, Win } from '../lib/store'
 import { openInEditor } from '../lib/actions'
 import { useMc } from '../lib/mc/store'
-import { Segmented, Spinner } from '../components/ui'
+import { AppIcon, Segmented, Spinner } from '../components/ui'
 import { Toolbar } from '../components/Window'
 import { Row, Section, useTaskRunner } from './minecraft/common'
 import { launch } from './launch'
@@ -185,7 +185,7 @@ CODEX_NON_INTERACTIVE=true sh "$T/install.sh" --release ${shq(latestVersion)} < 
         ) : (
           <>
             <div className="row" style={{ gap: 14, marginBottom: 18 }}>
-              <div className="server-avatar" style={{ width: 52, height: 52, borderRadius: 13, background: 'linear-gradient(135deg,#111,#3a3a3c)' }}><Bot size={26} /></div>
+              <AppIcon id="codex" icon={Bot} bg="#15171c" size={52} />
               <div className="grow">
                 <div style={{ fontSize: 18, fontWeight: 700 }}>Codex on {servers.find((s) => s.id === hostId)?.name}</div>
                 <div className="small muted">OpenAI’s coding agent, running on the server: it reads and edits files in a folder you choose and runs commands there.</div>
