@@ -279,11 +279,24 @@ async fn dispatch(app: &AppHandle, st: &AppState, ch: &str, a: &[Value]) -> Resu
             let (saved, login) = store.sudo_state(&s(a, 0));
             json!({ "method": crate::biometric::method(), "saved": saved, "login": login })
         }
+        // a password is only saved after sudo on the server accepted it
         "sudo:save" => {
-            store.set_sudo_password(&s(a, 0), Some(&s(a, 1)));
-            Value::Null
+            let (server, pw) = (s(a, 0), s(a, 1));
+            let (ok, msg) = conns.check_sudo(&server, &pw).await?;
+            if ok {
+                store.set_sudo_password(&server, Some(&pw));
+            }
+            json!({ "ok": ok, "message": msg })
         }
-        "sudo:useLogin" => json!(store.sudo_use_login(&s(a, 0))),
+        "sudo:useLogin" => {
+            let server = s(a, 0);
+            let pw = store.login_password(&server).ok_or_else(|| anyhow!("No login password is saved for this server"))?;
+            let (ok, msg) = conns.check_sudo(&server, &pw).await?;
+            if ok {
+                store.set_sudo_password(&server, Some(&pw));
+            }
+            json!({ "ok": ok, "message": msg })
+        }
         "sudo:forget" => {
             store.set_sudo_password(&s(a, 0), None);
             Value::Null

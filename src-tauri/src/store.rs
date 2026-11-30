@@ -174,17 +174,9 @@ impl Store {
         Self::secret(id).get("sudoPassword").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(String::from)
     }
 
-    /// Saves the login password as the sudo password (the user chose to).
-    pub fn sudo_use_login(&self, id: &str) -> bool {
-        let mut sec = Self::secret(id);
-        match sec.get("password").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(String::from) {
-            Some(p) => {
-                sec.insert("sudoPassword".into(), json!(p));
-                Self::set_secret(id, &sec);
-                true
-            }
-            None => false,
-        }
+    /// The saved login password, if any.
+    pub fn login_password(&self, id: &str) -> Option<String> {
+        Self::secret(id).get("password").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(String::from)
     }
 
     /// (saved for sudo, login password saved)

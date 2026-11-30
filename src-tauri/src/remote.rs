@@ -790,6 +790,39 @@ impl Conns {
         Ok(json!({"stdout": String::from_utf8_lossy(&out), "stderr": String::from_utf8_lossy(&err), "code": code}))
     }
 
+    /// Like `exec`, with `input` written to the command's stdin (then end of file). For secrets
+    /// such as a sudo password, which must never appear on the command line.
+    pub async fn exec_input(&self, id: &str, cmd: &str, input: &str, timeout_ms: u64) -> Result<(String, String, Option<u32>)> {
+        let h = self.ssh(id).await?;
+        let mut ch = open_session(&h).await?;
+        ch.exec(true, cmd).await?;
+        ch.data(input.as_bytes()).await?;
+        ch.eof().await?;
+        let (mut out, mut err, mut code) = (Vec::new(), Vec::new(), None);
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(timeout_ms);
+        loop {
+            match tokio::time::timeout_at(deadline, ch.wait()).await {
+                Err(_) => {
+                    let _ = ch.close().await;
+                    break;
+                }
+                Ok(None) => break,
+                Ok(Some(ChannelMsg::Data { data })) => out.extend_from_slice(&data),
+                Ok(Some(ChannelMsg::ExtendedData { data, .. })) => err.extend_from_slice(&data),
+                Ok(Some(ChannelMsg::ExitStatus { exit_status })) => code = Some(exit_status),
+                Ok(Some(_)) => {}
+            }
+        }
+        Ok((String::from_utf8_lossy(&out).into_owned(), String::from_utf8_lossy(&err).into_owned(), code))
+    }
+
+    /// Checks a sudo password on the server without a terminal: `sudo -S -k` reads it from stdin.
+    pub async fn check_sudo(&self, id: &str, pw: &str) -> Result<(bool, String)> {
+        let (_, err, code) = self.exec_input(id, "sudo -S -k -p '' true", &format!("{pw}\n"), 20_000).await?;
+        let msg = err.lines().map(str::trim).filter(|l| !l.is_empty()).last().unwrap_or("").to_string();
+        Ok((code == Some(0), msg))
+    }
+
     pub async fn start_stream(self: &Arc<Self>, id: &str, sid: &str, cmd: &str) -> Result<()> {
         let h = self.ssh(id).await?;
         let ch = open_session(&h).await?;

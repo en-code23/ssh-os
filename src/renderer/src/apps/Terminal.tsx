@@ -55,6 +55,8 @@ function TermView({ tab, active, onTitle, onExit }: { tab: Tab; active: boolean;
   const [sudoEdit, setSudoEdit] = useState(false)
   const [sudoPw, setSudoPw] = useState('')
   const [sudoBusy, setSudoBusy] = useState(false)
+  const [sudoError, setSudoError] = useState('')
+  const filledAt = useRef(0)
   const tail = useRef('')
   const [sudoPrompt, setSudoPrompt] = useState('')
   // the last command line the user sent: the sudo bar only appears right after a sudo/su command,
@@ -88,6 +90,12 @@ function TermView({ tab, active, onTitle, onExit }: { tab: Tab; active: boolean;
       if (p.id !== sid) return
       t.write(p.data)
       // keep the end of the output (without colors) to notice a password prompt
+      if (Date.now() - filledAt.current < 15000 && /Sorry, try again|incorrect password|Authentication failure/i.test(p.data)) {
+        filledAt.current = 0
+        setSudoError('sudo did not accept the saved password. Type the right one; it is checked before it is saved.')
+        setSudoEdit(true)
+        setSudoInfo((i) => (i ? { ...i, saved: false } : i))
+      }
       tail.current = (tail.current + p.data.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')).slice(-240)
       const last = (tail.current.split(/\r?\n|\r/).pop() ?? '').trim()
       const looksLikePrompt = /^(\[sudo\] password for [^:]*|Password|Password for [^:]*|\[sudo\] Password)\s*:$/i.test(last)
@@ -194,24 +202,30 @@ function TermView({ tab, active, onTitle, onExit }: { tab: Tab; active: boolean;
   const key = (seq: string) => { api.term.write(session, seq); if (document.activeElement !== composeRef.current) term.current?.focus() }
   useEffect(() => {
     if (sudoAsk && !sudoInfo) api.sudo.info(tab.serverId).then(setSudoInfo).catch(() => {})
-    if (!sudoAsk) { setSudoEdit(false); setSudoPw('') }
+    if (!sudoAsk && !filledAt.current) { setSudoPw('') }
   }, [sudoAsk]) // eslint-disable-line
   const sudoFill = async (savePw?: string) => {
     setSudoBusy(true)
+    setSudoError('')
     try {
       if (savePw) {
-        await api.sudo.save(tab.serverId, savePw)
+        // checked with sudo on the server first, so a typo is never saved
+        const r = await api.sudo.save(tab.serverId, savePw)
+        if (!r.ok) {
+          setSudoError(/incorrect|sorry|try again|password/i.test(r.message) || !r.message ? 'That password was not accepted by sudo. Nothing was saved.' : r.message)
+          return
+        }
         setSudoInfo((i) => (i ? { ...i, saved: true } : i))
         setSudoPw('')
         setSudoEdit(false)
       }
-      if (await api.sudo.fill(tab.serverId, session, sudoPrompt)) { setSudoAsk(false); tail.current = '' }
+      if (await api.sudo.fill(tab.serverId, session, sudoPrompt)) { filledAt.current = Date.now(); setSudoAsk(false); tail.current = '' }
     } catch (e: any) {
       if (String(e.message).includes('NO_PASSWORD')) setSudoEdit(true)
-      else alert(e.message)
+      else setSudoError(String(e.message || e))
     } finally {
       setSudoBusy(false)
-      if (document.activeElement !== composeRef.current) term.current?.focus()
+      if (document.activeElement !== composeRef.current && !document.activeElement?.closest('.term-sudo')) term.current?.focus()
     }
   }
   const sendLine = (e: React.FormEvent) => {
@@ -240,7 +254,11 @@ function TermView({ tab, active, onTitle, onExit }: { tab: Tab; active: boolean;
               <span className="term-sudo-text">Password requested</span>
               <button className="btn primary" disabled={sudoBusy} onClick={async () => {
                 if (!(await confirm('Use the login password for sudo?', `SSH OS saves the login password of this server as its sudo password (in the Keychain) and types it when sudo asks, after ${sudoInfo.method === 'password' ? 'you confirm with your device password' : sudoInfo.method}.`, 'Use Login Password'))) return
-                if (await api.sudo.useLogin(tab.serverId)) { setSudoInfo({ ...sudoInfo, saved: true }); sudoFill() }
+                setSudoBusy(true)
+                const r = await api.sudo.useLogin(tab.serverId).catch((e) => ({ ok: false, message: String(e.message || e) }))
+                setSudoBusy(false)
+                if (r.ok) { setSudoInfo({ ...sudoInfo, saved: true }); sudoFill() }
+                else { setSudoError('sudo does not accept the login password on this server. Type the sudo password instead.'); setSudoEdit(true) }
               }}>Use Login Password…</button>
               <button className="btn" onClick={() => setSudoEdit(true)}>Other…</button>
             </>
@@ -259,7 +277,8 @@ function TermView({ tab, active, onTitle, onExit }: { tab: Tab; active: boolean;
             </form>
           )}
           <button className="tb-btn" title="Dismiss" onClick={() => setSudoAsk(false)}><X size={13} /></button>
-          {sudoEdit && <div className="term-sudo-note">Saved in the Keychain. Next time SSH OS asks for {sudoInfo.method === 'password' ? 'your device password' : sudoInfo.method} and types it for you.</div>}
+          {sudoError && <div className="term-sudo-note" style={{ color: 'var(--red)' }}>{sudoError}</div>}
+          {sudoEdit && !sudoError && <div className="term-sudo-note">Saved in the Keychain. Next time SSH OS asks for {sudoInfo.method === 'password' ? 'your device password' : sudoInfo.method} and types it for you.</div>}
         </div>
       )}
       {touch && (

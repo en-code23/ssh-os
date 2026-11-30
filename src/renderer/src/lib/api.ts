@@ -85,10 +85,11 @@ export const api = {
   pickKey: (): Promise<string | null> => c('dialog:pickKey'),
   sudo: {
     info: (serverId: string): Promise<{ method: string; saved: boolean; login: boolean }> => c('sudo:info', serverId),
-    save: (serverId: string, password: string): Promise<void> => c('sudo:save', serverId, password),
+    /** checks the password with sudo on the server and saves it only when accepted */
+    save: (serverId: string, password: string): Promise<{ ok: boolean; message: string }> => c('sudo:save', serverId, password),
     forget: (serverId: string): Promise<void> => c('sudo:forget', serverId),
     /** saves the login password as the sudo password */
-    useLogin: (serverId: string): Promise<boolean> => c('sudo:useLogin', serverId),
+    useLogin: (serverId: string): Promise<{ ok: boolean; message: string }> => c('sudo:useLogin', serverId),
     /** asks for Touch ID / Face ID / Windows Hello, then types the saved password into the terminal */
     fill: (serverId: string, terminalId: string, prompt: string): Promise<boolean> => c('sudo:fill', serverId, terminalId, prompt),
   },

@@ -56,8 +56,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        CFBundleShortVersionString: 2.6.9
-        CFBundleVersion: "2.6.9"
+        CFBundleShortVersionString: 2.6.10
+        CFBundleVersion: "2.6.10"
     entitlements:
       path: ssh-os_iOS/ssh-os_iOS.entitlements
       properties:
