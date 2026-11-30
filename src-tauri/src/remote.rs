@@ -952,7 +952,8 @@ impl Conns {
             let windows = self.states.lock().unwrap().get(id).map(|st| st["os"] == "windows").unwrap_or(false);
             // a folder name with characters cmd.exe or PowerShell would interpret ($, %, quotes,
             // backticks) is never typed: the terminal then simply starts in the home folder
-            let unsafe_win = c.chars().any(|ch| ch.is_control() || matches!(ch, '"' | '$' | '`' | '%' | '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}' | '\u{201C}' | '\u{201D}'));
+            // allow-list: letters, digits and punctuation that is inert inside double quotes in both shells
+            let unsafe_win = !c.chars().all(|ch| ch.is_alphanumeric() || " /\\:._-()[]{},+=@#~&;!".contains(ch));
             if windows && unsafe_win {
             } else if windows {
                 // SFTP path /C:/Users/x -> C:\Users\x; lines that work in both cmd.exe and PowerShell
