@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <!-- Tomato: rings spreading from a corner, like a signal -->
+  <rect width="1600" height="1000" fill="#ff5b3a" />
+  <g fill="none" stroke-width="70">
+    <circle cx="0" cy="1000" r="300" stroke="#ff7656" />
+    <circle cx="0" cy="1000" r="460" stroke="#f04d2d" />
+    <circle cx="0" cy="1000" r="620" stroke="#ff7656" />
+    <circle cx="0" cy="1000" r="780" stroke="#f04d2d" />
+    <circle cx="0" cy="1000" r="940" stroke="#ff7656" />
+  </g>
+  <circle cx="0" cy="1000" r="150" fill="#ffc53d" stroke="#1d1b2f" stroke-width="12" />
+  <circle cx="1310" cy="230" r="80" fill="#ffffff" stroke="#1d1b2f" stroke-width="12" />
+</svg>

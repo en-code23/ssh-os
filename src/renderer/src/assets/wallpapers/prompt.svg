@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <!-- Prompt: a quiet pattern of terminal prompts on deep cobalt -->
+  <defs>
+    <pattern id="p" width="200" height="140" patternUnits="userSpaceOnUse">
+      <g fill="none" stroke="#3459e6" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M40 46l22 18-22 18M78 82h34" />
+        <path d="M140 116l22 18-22 18M178 152h34" transform="translate(0 -140)" />
+        <path d="M140 116l22 18-22 18M178 152h34" />
+      </g>
+    </pattern>
+  </defs>
+  <rect width="1600" height="1000" fill="#2443c7" />
+  <rect width="1600" height="1000" fill="url(#p)" />
+</svg>

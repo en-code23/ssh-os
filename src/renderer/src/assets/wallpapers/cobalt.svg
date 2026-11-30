@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <!-- Cobalt: the SSH OS box colour, a gold sun and a few clouds -->
+  <rect width="1600" height="1000" fill="#2f55e4" />
+  <rect y="760" width="1600" height="240" fill="#2443c7" />
+  <circle cx="1270" cy="330" r="230" fill="#ffc53d" stroke="#1d1b2f" stroke-width="12" />
+  <g fill="#ffffff" stroke="#1d1b2f" stroke-width="10" stroke-linejoin="round">
+    <rect x="980" y="430" width="380" height="96" rx="48" />
+    <rect x="1180" y="370" width="230" height="80" rx="40" />
+    <rect x="170" y="210" width="300" height="80" rx="40" />
+    <rect x="320" y="160" width="190" height="70" rx="35" />
+  </g>
+  <path d="M0 760h1600" stroke="#1d1b2f" stroke-width="10" />
+</svg>

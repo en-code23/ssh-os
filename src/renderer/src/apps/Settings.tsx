@@ -6,7 +6,8 @@ import { api, isMac, kbd } from '../lib/api'
 import { Segmented, Switch, AppIcon } from '../components/ui'
 import { launch } from './launch'
 
-const WALLPAPERS = ['sonoma', 'ventura', 'monterey', 'aurora', 'graphite', 'sunrise']
+const WALLPAPERS = ['cobalt', 'hills', 'night', 'prompt', 'mist', 'tomato', 'sonoma', 'ventura', 'monterey', 'aurora', 'graphite', 'sunrise']
+const WP_NAMES: Record<string, string> = { night: 'Night Shift' }
 const ACCENTS = ['#0a84ff', '#bf5af2', '#ff375f', '#ff453a', '#ff9f0a', '#ffd60a', '#30d158', '#8e8e93']
 
 type Pane = 'appearance' | 'wallpaper' | 'dock' | 'finder' | 'terminal' | 'shortcuts' | 'updates'
@@ -71,7 +72,7 @@ export function SettingsApp({ win }: { win: Win }) {
             {WALLPAPERS.map((w) => (
               <div key={w} className="col" style={{ alignItems: 'center', gap: 4 }}>
                 <button className={`wp-thumb wp-${w} ${s.wallpaper === w ? 'on' : ''}`} onClick={() => updateSettings({ wallpaper: w })} />
-                <span className="small">{w[0].toUpperCase() + w.slice(1)}</span>
+                <span className="small">{WP_NAMES[w] ?? w[0].toUpperCase() + w.slice(1)}</span>
               </div>
             ))}
           </div>

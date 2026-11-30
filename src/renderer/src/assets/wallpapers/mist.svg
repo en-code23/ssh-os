@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <!-- Mist: a light desk with big soft shapes in the icon colours -->
+  <rect width="1600" height="1000" fill="#e8ecf7" />
+  <g stroke="#1d1b2f" stroke-width="10" stroke-linejoin="round">
+    <circle cx="1320" cy="250" r="300" fill="#cfdcff" />
+    <path d="M-10 1010V640a370 370 0 0 1 370 370z" fill="#ffe2a0" />
+    <rect x="820" y="610" width="340" height="340" rx="70" fill="#c9f1d6" transform="rotate(-12 990 780)" />
+    <circle cx="420" cy="260" r="70" fill="#ffc6b8" />
+  </g>
+</svg>

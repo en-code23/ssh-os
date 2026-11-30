@@ -107,6 +107,13 @@ input, textarea, [contenteditable] { user-select: text; }
 .wp-graphite { background:
   radial-gradient(ellipse 80% 60% at 50% 0%, #4b5563 0%, transparent 70%),
   linear-gradient(180deg, #1f2937, #0b0f14); }
+/* illustrated wallpapers in the icon style */
+.wp-cobalt { background: #2f55e4 url(../assets/wallpapers/cobalt.svg) center / cover no-repeat; }
+.wp-hills { background: #8fd3f5 url(../assets/wallpapers/hills.svg) center / cover no-repeat; }
+.wp-night { background: #1d1b2f url(../assets/wallpapers/night.svg) center / cover no-repeat; }
+.wp-prompt { background: #2443c7 url(../assets/wallpapers/prompt.svg) center / cover no-repeat; }
+.wp-mist { background: #e8ecf7 url(../assets/wallpapers/mist.svg) center / cover no-repeat; }
+.wp-tomato { background: #ff5b3a url(../assets/wallpapers/tomato.svg) center / cover no-repeat; }
 .wp-sunrise { background:
   radial-gradient(ellipse 100% 60% at 50% 100%, #fde68a 0%, transparent 60%),
   radial-gradient(ellipse 80% 60% at 0% 0%, #93c5fd 0%, transparent 70%),

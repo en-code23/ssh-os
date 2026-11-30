@@ -5159,7 +5159,7 @@ dependencies = [
 
 [[package]]
 name = "ssh-os"
-version = "2.6.10"
+version = "2.6.11"
 dependencies = [
  "anyhow",
  "apple-native-keyring-store",

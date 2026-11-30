@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <!-- Hills: flat sky, a sun and layered green hills with ink tops -->
+  <rect width="1600" height="1000" fill="#8fd3f5" />
+  <circle cx="330" cy="250" r="120" fill="#ffc53d" stroke="#1d1b2f" stroke-width="10" />
+  <g fill="#ffffff" stroke="#1d1b2f" stroke-width="9" stroke-linejoin="round">
+    <rect x="1050" y="180" width="300" height="80" rx="40" />
+    <rect x="1200" y="130" width="180" height="70" rx="35" />
+  </g>
+  <path d="M-20 640C220 520 430 540 640 610S1060 520 1300 560 1560 640 1620 620V1020H-20z" fill="#6ec05a" stroke="#1d1b2f" stroke-width="10" stroke-linejoin="round" />
+  <path d="M-20 760C260 680 520 700 760 760S1200 700 1620 740V1020H-20z" fill="#43a047" stroke="#1d1b2f" stroke-width="10" stroke-linejoin="round" />
+  <path d="M-20 880C320 820 700 840 1000 880S1400 850 1620 870V1020H-20z" fill="#2f7d3b" stroke="#1d1b2f" stroke-width="10" stroke-linejoin="round" />
+  <g stroke="#1d1b2f" stroke-width="9" stroke-linejoin="round">
+    <rect x="1186" y="610" width="22" height="70" fill="#9b6a3c" />
+    <circle cx="1197" cy="590" r="46" fill="#3e8f43" />
+  </g>
+</svg>

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <!-- Night shift: a server room on a hill, lights still on -->
+  <rect width="1600" height="1000" fill="#1d1b2f" />
+  <rect y="420" width="1600" height="580" fill="#24223b" />
+  <circle cx="1250" cy="210" r="90" fill="#ffc53d" />
+  <circle cx="1290" cy="185" r="78" fill="#1d1b2f" />
+  <g fill="#e9e7f7">
+    <circle cx="180" cy="140" r="4" /><circle cx="420" cy="90" r="3" /><circle cx="610" cy="210" r="4" />
+    <circle cx="860" cy="120" r="3" /><circle cx="980" cy="260" r="4" /><circle cx="1460" cy="340" r="3" />
+    <circle cx="300" cy="320" r="3" /><circle cx="740" cy="330" r="3" /><circle cx="1520" cy="120" r="4" />
+  </g>
+  <path d="M-20 720C300 640 620 650 900 700S1400 660 1620 690V1020H-20z" fill="#2f2c4d" />
+  <path d="M-20 840C380 790 820 800 1120 840S1460 820 1620 830V1020H-20z" fill="#151428" />
+  <g stroke="#0e0d1a" stroke-width="8" stroke-linejoin="round">
+    <rect x="520" y="560" width="240" height="160" rx="10" fill="#3a3760" />
+    <rect x="548" y="590" width="184" height="24" rx="6" fill="#ffc53d" />
+    <rect x="548" y="626" width="184" height="24" rx="6" fill="#ffc53d" opacity=".85" />
+    <rect x="548" y="662" width="184" height="24" rx="6" fill="#5ee089" />
+  </g>
+</svg>
