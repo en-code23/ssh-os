@@ -654,6 +654,8 @@ impl Conns {
             inactivity_timeout: None,
             keepalive_interval: Some(Duration::from_secs(15)),
             keepalive_max: 4,
+            // send keystrokes and small replies right away instead of batching them (Nagle)
+            nodelay: true,
             ..Default::default()
         });
         let mut h = match tokio::time::timeout(Duration::from_secs(15), client::connect(cfg, (host.as_str(), port), handler)).await {

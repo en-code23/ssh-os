@@ -190,7 +190,7 @@ export function RichAppIcon({ id, size }: { id: string; size: number }) {
   const icon = ICONS[id]
   if (!icon) return null
   return (
-    <svg className="app-icon-svg" width={size} height={size} viewBox="0 0 100 100" style={{ display: 'block', filter: size >= 32 ? 'drop-shadow(0 1.5px 3px rgba(0,0,0,.3))' : undefined }}>
+    <svg className="app-icon-svg" width={size} height={size} viewBox="0 0 100 100" style={{ display: 'block', borderRadius: '23%', boxShadow: size >= 32 ? '0 1.5px 3px rgba(0,0,0,.3)' : undefined }}>
       <defs><clipPath id={clip}><path d={SQ} /></clipPath></defs>
       <path d={SQ} fill={icon.tile} />
       <g clipPath={`url(#${clip})`}>{icon.art}</g>

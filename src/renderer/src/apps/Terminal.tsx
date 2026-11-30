@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Terminal as XTerm, ITheme } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
+import { WebglAddon } from '@xterm/addon-webgl'
 import { Fingerprint, Plus, ScanFace, X } from 'lucide-react'
 import { api, isMac, uid } from '../lib/api'
 import { closeWindow, confirm, ensureConnected, updateWindow, useStore, Win } from '../lib/store'
@@ -78,6 +79,12 @@ function TermView({ tab, active, onTitle, onExit }: { tab: Tab; active: boolean;
     t.loadAddon(f)
     t.loadAddon(new WebLinksAddon((_e, uri) => api.openExternal(uri)))
     t.open(host.current!)
+    // draw with the GPU: much faster than the DOM renderer for output and typing; falls back on its own
+    try {
+      const gl = new WebglAddon()
+      gl.onContextLoss(() => gl.dispose())
+      t.loadAddon(gl)
+    } catch { /* no WebGL: keep the DOM renderer */ }
     term.current = t
     fit.current = f
     requestAnimationFrame(() => {

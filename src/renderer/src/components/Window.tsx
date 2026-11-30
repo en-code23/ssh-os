@@ -1,4 +1,4 @@
-import { Component, createContext, memo, ReactNode, useContext, useEffect, useRef, useState } from 'react'
+import { Component, createContext, memo, ReactNode, Suspense, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, Minus, Plus, X } from 'lucide-react'
 import { usePhone, usePhoneNav } from '../lib/platform'
@@ -70,7 +70,8 @@ export const Window = memo(function Window({ win }: { win: Win }) {
   const meta = APPS[win.app]
   const Comp = COMPONENTS[win.app]
   const [titleEl, setTitleEl] = useState<HTMLElement | null>(null)
-  const [geom, setGeom] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
+  // while dragging or resizing, the window is moved directly (no React render per mouse move)
+  const winRef = useRef<HTMLDivElement>(null)
   const [animating, setAnimating] = useState(false)
   const prevMax = useRef(win.maximized)
   const phone = usePhone()
@@ -81,11 +82,13 @@ export const Window = memo(function Window({ win }: { win: Win }) {
   const [hasList, setHasList] = useState(false)
   useEffect(() => {
     if (!phone || !bodyRef.current) return
+    let frame = 0
     const check = () => setHasList(!!bodyRef.current?.querySelector(LIST_SEL))
     check()
-    const mo = new MutationObserver(check)
+    // at most once per frame, however busy the app's DOM is
+    const mo = new MutationObserver(() => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; check() }) })
     mo.observe(bodyRef.current, { childList: true, subtree: true })
-    return () => mo.disconnect()
+    return () => { mo.disconnect(); if (frame) cancelAnimationFrame(frame) }
   }, [phone])
   const onBodyClick = (e: React.MouseEvent) => {
     if (!phone || pane !== 'list') return
@@ -107,7 +110,7 @@ export const Window = memo(function Window({ win }: { win: Win }) {
     }
   }, [win.maximized])
 
-  const g = geom ?? win
+  const g = win
   const style = phone
     ? { left: 0, right: 0, top: 0, bottom: 0, width: 'auto', height: 'auto', zIndex: win.z, borderRadius: 0, display: focused && !phoneHome ? undefined : 'none' }
     : win.maximized
@@ -129,16 +132,24 @@ export const Window = memo(function Window({ win }: { win: Win }) {
       updateWindow(win.id, { maximized: false, x: start.x, y: start.y })
     }
     let cur = start
+    const el = winRef.current
+    if (el) el.style.willChange = 'transform'
+    let frame = 0
     const move = (ev: PointerEvent) => {
       cur = { ...start, x: start.x + ev.clientX - sx, y: Math.max(28, start.y + ev.clientY - sy) }
-      setGeom(cur)
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        if (el) el.style.transform = `translate3d(${cur.x - start.x}px, ${cur.y - start.y}px, 0)`
+      })
     }
     const up = () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)
+      if (frame) cancelAnimationFrame(frame)
+      if (el) { el.style.transform = ''; el.style.willChange = ''; el.style.left = `${cur.x}px`; el.style.top = `${cur.y}px` }
       updateWindow(win.id, { x: cur.x, y: cur.y })
-      setGeom(null)
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
@@ -152,6 +163,8 @@ export const Window = memo(function Window({ win }: { win: Win }) {
     const sy = e.clientY
     const start = { x: win.x, y: win.y, w: win.w, h: win.h }
     let cur = start
+    const el = winRef.current
+    let frame = 0
     const MIN_W = 320
     const MIN_H = 200
     const move = (ev: PointerEvent) => {
@@ -170,14 +183,19 @@ export const Window = memo(function Window({ win }: { win: Win }) {
         n.h = start.y + start.h - n.y
       }
       cur = n
-      setGeom(n)
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        if (el) Object.assign(el.style, { left: `${cur.x}px`, top: `${cur.y}px`, width: `${cur.w}px`, height: `${cur.h}px` })
+      })
     }
     const up = () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)
+      if (frame) cancelAnimationFrame(frame)
+      if (el) Object.assign(el.style, { left: `${cur.x}px`, top: `${cur.y}px`, width: `${cur.w}px`, height: `${cur.h}px` })
       updateWindow(win.id, cur)
-      setGeom(null)
       window.dispatchEvent(new Event('resize'))
     }
     window.addEventListener('pointermove', move)
@@ -190,6 +208,7 @@ export const Window = memo(function Window({ win }: { win: Win }) {
   return (
     <div
       className={`window ${focused ? 'focused' : ''} ${win.minimized ? 'minimized' : ''} ${meta.unified ? 'unified' : ''} ${animating ? 'animating' : ''} ${phone && hasList ? `pane-${pane}` : ''}`}
+      ref={winRef}
       style={style}
       onPointerDownCapture={() => focusWindow(win.id)}
       data-win={win.id}
@@ -224,7 +243,9 @@ export const Window = memo(function Window({ win }: { win: Win }) {
       <div className="window-body" ref={bodyRef} onClickCapture={onBodyClick}>
         <TitlebarCtx.Provider value={titleEl}>
           <AppErrorBoundary name={meta.name}>
-            <Comp win={win} />
+            <Suspense fallback={<div className="empty"><div className="spinner" /></div>}>
+              <Comp win={win} />
+            </Suspense>
           </AppErrorBoundary>
         </TitlebarCtx.Provider>
       </div>
