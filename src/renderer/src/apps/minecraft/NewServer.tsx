@@ -22,7 +22,7 @@ export function NewServer({ hostId: initialHost, onCancel, onCreated }: { hostId
   const servers = useStore((s) => s.servers)
   const conns = useStore((s) => s.conns)
   const mc = useMc((s) => s.servers)
-  const hosts = servers.filter((s) => s.protocol === 'ssh' && conns[s.id]?.status === 'connected')
+  const hosts = servers.filter((s) => s.protocol === 'ssh' && conns[s.id]?.status === 'connected' && (conns[s.id]?.os ?? 'linux') !== 'macos' && conns[s.id]?.os !== 'windows')
   const [hostId, setHostId] = useState(initialHost && hosts.some((h) => h.id === initialHost) ? initialHost : hosts[0]?.id)
   const runner = useTaskRunner(hostId ?? '')
   const home = hostId ? conns[hostId]?.home ?? '~' : '~'

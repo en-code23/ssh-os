@@ -6,6 +6,7 @@ import { openInEditor } from '../lib/actions'
 import { useMc } from '../lib/mc/store'
 import { AppIcon, Segmented, Spinner } from '../components/ui'
 import { Toolbar } from '../components/Window'
+import { OsGate } from '../components/OsGate'
 import { Row, Section, useTaskRunner } from './minecraft/common'
 import { launch } from './launch'
 import { CodexChat } from './codex/Chat'
@@ -172,6 +173,7 @@ CODEX_NON_INTERACTIVE=true sh "$T/install.sh" --release ${shq(latestVersion)} < 
         </select>
         <button className="tb-btn" title="Refresh" onClick={refresh}><RefreshCw size={15} /></button>
       </Toolbar>
+      <OsGate hostId={hostId} allow={['linux', 'macos', 'unix']} app="Codex" why="The app installs and runs Codex with Unix shell scripts.">
       {hostId && connected && st && shown === 'chat' && ready ? (
         <div className="grow" style={{ minHeight: 0 }}>
           <CodexChat key={hostId} hostId={hostId} codexPath={st.path} home={st.home} folders={mcDirs} startFolder={win.props.folder} onSetup={() => setView('setup')} />
@@ -246,6 +248,7 @@ CODEX_NON_INTERACTIVE=true sh "$T/install.sh" --release ${shq(latestVersion)} < 
       </div>
       )}
       {runner.el}
+      </OsGate>
     </>
   )
 }

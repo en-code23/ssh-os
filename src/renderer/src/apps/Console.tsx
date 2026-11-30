@@ -3,6 +3,7 @@ import { Pause, Play, Search, Trash2, FileText, Plus } from 'lucide-react'
 import { api, shq, uid } from '../lib/api'
 import { prompt, useStore, Win } from '../lib/store'
 import { Toolbar } from '../components/Window'
+import { OsGate } from '../components/OsGate'
 
 interface Source { id: string; name: string; cmd: string; follow: string }
 
@@ -129,6 +130,7 @@ export function Console({ win }: { win: Win }) {
           <input placeholder="Filter" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
       </Toolbar>
+      <OsGate hostId={win.serverId} allow={['linux', 'unix']} app="Console" why="It reads the systemd journal and Linux log files.">
       <div className="split">
         <div className="sidebar" style={{ width: 180 }}>
           <div className="sb-section">Reports</div>
@@ -160,6 +162,7 @@ export function Console({ win }: { win: Win }) {
           ))}
         </div>
       </div>
+      </OsGate>
     </>
   )
 }

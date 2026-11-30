@@ -5,6 +5,7 @@ import { confirm, ensureConnected, prompt, toast, useStore, Win } from '../lib/s
 import { useMc } from '../lib/mc/store'
 import { AppIcon, Segmented, Spinner, Switch } from '../components/ui'
 import { Toolbar } from '../components/Window'
+import { OsGate } from '../components/OsGate'
 import { Row, Section, useTaskRunner } from './minecraft/common'
 import { launch } from './launch'
 import { claudeHistory, type ClaudeSession } from '../lib/web/sites'
@@ -256,6 +257,7 @@ done; echo ok`)
         </select>
         <button className="tb-btn" title="Refresh" onClick={refresh}><RefreshCw size={15} /></button>
       </Toolbar>
+      <OsGate hostId={hostId} allow={['linux', 'macos', 'unix']} app="Claude Code" why="The app installs and runs Claude Code with Unix shell scripts.">
       <div className="grow scroll pad" style={{ maxWidth: 780, width: '100%', margin: '0 auto' }}>
         {!hostId ? (
           <div className="empty"><h3>Add an SSH server first</h3><button className="btn" onClick={() => launch('servers')}>Open Servers</button></div>
@@ -356,6 +358,7 @@ done; echo ok`)
         )}
       </div>
       {runner.el}
+      </OsGate>
     </>
   )
 }

@@ -16,6 +16,7 @@ import { fsChanged, getInfo, openEntry, openInEditor, quickLook } from '../lib/a
 import { Toolbar, useWinAction } from '../components/Window'
 import { FileIcon, MenuItem, Spinner, useMenu } from '../components/ui'
 import { launch } from './launch'
+import { powershell, psq, useServerOs, winPath } from '../lib/os'
 
 type View = 'icons' | 'list' | 'columns'
 type SortKey = 'name' | 'modified' | 'size' | 'kind'
@@ -59,6 +60,7 @@ export function Finder({ win }: { win: Win }) {
   const showHidden = useStore((s) => s.settings.showHiddenFiles)
   const clipboard = useStore((s) => s.clipboard)
   const isSSH = server?.protocol === 'ssh'
+  const os = useServerOs(serverId)
 
   const [path, setPath] = useState<string>(win.props.path ?? '')
   const [history, setHistory] = useState<{ back: string[]; fwd: string[] }>({ back: [], fwd: [] })
@@ -294,7 +296,9 @@ export function Finder({ win }: { win: Win }) {
   const compress = async (list: FileEntry[]) => {
     const name = list.length === 1 ? `${list[0].name}.tar.gz` : 'Archive.tar.gz'
     await run('Compress failed', async () => {
-      const r = await api.exec(serverId, `cd ${shq(path)} && tar czf ${shq(name)} -- ${list.map((e) => shq(e.name)).join(' ')}`, 600000)
+      const r = await api.exec(serverId, os === 'windows'
+        ? powershell(`Set-Location -LiteralPath ${psq(winPath(path))}; tar.exe -czf ${psq(name)} -- ${list.map((e) => psq(e.name)).join(' ')}`)
+        : `cd ${shq(path)} && tar czf ${shq(name)} -- ${list.map((e) => shq(e.name)).join(' ')}`, 600000)
       if (r.code !== 0) throw new Error(r.stderr)
       refresh()
     })
@@ -310,8 +314,14 @@ export function Finder({ win }: { win: Win }) {
           ? `gunzip -k ${shq(e.name)}`
           : null
     if (!cmd) return toast({ title: 'Unsupported archive format' })
+    const winCmd = x.endsWith('.zip')
+      ? `Expand-Archive -LiteralPath ${psq(e.name)} -DestinationPath . -Force`
+      : /\.(tar\.gz|tgz|tar\.bz2|tar\.xz|tar)$/.test(x) ? `tar.exe -xf ${psq(e.name)}` : null
+    if (os === 'windows' && !winCmd) return toast({ title: 'This archive type can’t be extracted on Windows here' })
     await run('Extract failed', async () => {
-      const r = await api.exec(serverId, `cd ${shq(parentPath(e.path))} && ${cmd}`, 600000)
+      const r = await api.exec(serverId, os === 'windows'
+        ? powershell(`$ErrorActionPreference = 'Stop'; Set-Location -LiteralPath ${psq(winPath(parentPath(e.path)))}; ${winCmd}`)
+        : `cd ${shq(parentPath(e.path))} && ${cmd}`, 600000)
       if (r.code !== 0) throw new Error(r.stderr)
       refresh([parentPath(e.path)])
     })
@@ -639,9 +649,17 @@ export function Finder({ win }: { win: Win }) {
         <div className="sb-section">Favorites</div>
         {fav(home, baseName(home) === '/' ? 'Home' : baseName(home), Home)}
         {fav('/', 'Computer', Monitor)}
-        {isSSH && fav('/etc', 'Config', Settings2)}
-        {isSSH && fav('/var/log', 'Logs', ScrollText)}
-        {isSSH && fav('/tmp', 'Temporary', Clock)}
+        {isSSH && os === 'macos' && fav('/Applications', 'Applications', LayoutGrid)}
+        {isSSH && (os === 'macos' || os === 'windows') && (
+          <>
+            {fav(`${home}/Desktop`, 'Desktop', Monitor)}
+            {fav(`${home}/Documents`, 'Documents', FolderOpen)}
+            {fav(`${home}/Downloads`, 'Downloads', Download)}
+          </>
+        )}
+        {isSSH && os !== 'macos' && os !== 'windows' && fav('/etc', 'Config', Settings2)}
+        {isSSH && os !== 'windows' && fav('/var/log', 'Logs', ScrollText)}
+        {isSSH && os !== 'macos' && os !== 'windows' && fav('/tmp', 'Temporary', Clock)}
         {favs.map((f) => fav(f, baseName(f), Star, true))}
         <div className="sb-section">Locations</div>
         {servers.map((s) => {

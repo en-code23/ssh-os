@@ -1,6 +1,6 @@
 [package]
 name = "ssh-os"
-version = "2.6.12"
+version = "2.7.0"
 description = "A macOS-style desktop for your servers"
 edition = "2021"
 license = "MIT"

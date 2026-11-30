@@ -301,13 +301,15 @@ export async function init() {
     settings: { ...DEFAULT_SETTINGS, ...(settings ?? {}) },
     conns: Object.fromEntries(states.map((c) => [c.serverId, c])),
   })
-  for (const c of states) if (c.status === 'connected' && c.canExec) { scanHost(c.serverId); scanTrHost(c.serverId) }
+  // game servers only live on Linux machines
+  const gameHost = (c: ConnectionState) => c.canExec && (c.os === 'linux' || !c.os)
+  for (const c of states) if (c.status === 'connected' && gameHost(c)) { scanHost(c.serverId); scanTrHost(c.serverId) }
   api.on('conn:state', (st: ConnectionState) => {
     const prev = get().conns[st.serverId]
     set((s) => ({ conns: { ...s.conns, [st.serverId]: st } }))
     if (st.status === 'connected' && prev?.status !== 'connected') {
       refreshServers()
-      if (st.canExec) { scanHost(st.serverId); scanTrHost(st.serverId) }
+      if (gameHost(st)) { scanHost(st.serverId); scanTrHost(st.serverId) }
     }
     if (st.status !== 'connected' && prev?.status === 'connected') { forgetHost(st.serverId); forgetTrHost(st.serverId) }
     if (st.error === 'Connection lost' && prev?.status === 'connected') {

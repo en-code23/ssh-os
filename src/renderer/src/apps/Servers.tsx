@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Download, FolderOpen, Globe, HardDrive, KeyRound, Plus, Search, Server, Terminal as TermIcon, Activity, Trash2, Pickaxe, Copy } from 'lucide-react'
 import type { ServerConfig } from '../../../shared/types'
 import { api, shq } from '../lib/api'
+import { OS_LABEL, powershell, serverOs, useServerOs } from '../lib/os'
 import { confirm, disconnectServer, ensureConnected, refreshServers, toast, updateWindow, useStore, Win } from '../lib/store'
 import { Toolbar } from '../components/Window'
 import { Segmented, Spinner, useMenu } from '../components/ui'
@@ -180,6 +181,7 @@ function ServerForm({ server, onSaved, onDelete }: { server: ServerConfig | null
   const set = (p: Partial<ServerConfig> & { clearPassword?: boolean }) => setF((x) => ({ ...x, ...p }))
   const isNew = !server
   const [keyBusy, setKeyBusy] = useState(false)
+  const os = useServerOs(server?.id)
   const [newPub, setNewPub] = useState('')
 
   /** Makes an SSH key on this device. If the server is connected, it is added to the server's
@@ -203,7 +205,17 @@ function ServerForm({ server, onSaved, onDelete }: { server: ServerConfig | null
         toast({ title: 'Key created', body: 'Add the public key below to ~/.ssh/authorized_keys on the server, then save.', kind: 'success' })
         return
       }
-      const r = await api.exec(server!.id, `umask 077; mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && { grep -qxF ${shq(k.publicKey)} ~/.ssh/authorized_keys || printf '%s\n' ${shq(k.publicKey)} >> ~/.ssh/authorized_keys; } && echo SSHOS_OK`)
+      // Windows keeps the keys of administrators in ProgramData (with strict permissions), others in ~/.ssh
+      const r = serverOs(server!.id) === 'windows'
+        ? await api.exec(server!.id, powershell([
+          `$k = '${k.publicKey.replace(/'/g, '')}'`,
+          `$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)`,
+          `if ($admin) { $f = "$env:ProgramData\\ssh\\administrators_authorized_keys" } else { $d = "$env:USERPROFILE\\.ssh"; New-Item -ItemType Directory -Force $d | Out-Null; $f = "$d\\authorized_keys" }`,
+          `if (-not (Test-Path $f) -or -not (Select-String -Path $f -SimpleMatch $k -Quiet)) { Add-Content -Path $f -Value $k -Encoding ascii }`,
+          `if ($admin) { icacls.exe $f /inheritance:r /grant 'Administrators:F' /grant 'SYSTEM:F' | Out-Null }`,
+          `'SSHOS_OK'`,
+        ].join('\n')))
+        : await api.exec(server!.id, `umask 077; mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && { grep -qxF ${shq(k.publicKey)} ~/.ssh/authorized_keys || printf '%s\n' ${shq(k.publicKey)} >> ~/.ssh/authorized_keys; } && echo SSHOS_OK`)
       if (!r.stdout.includes('SSHOS_OK')) throw new Error((r.stderr || r.stdout).trim() || 'Could not add the key to the server')
       const cfg = { ...f, authMethod: 'key' as const, privateKeyPath: k.path, passphrase: '' }
       await api.servers.test(cfg)
@@ -253,7 +265,7 @@ function ServerForm({ server, onSaved, onDelete }: { server: ServerConfig | null
             {isNew ? 'Connect over SSH (with SFTP file access), FTP or FTPS' : (
               <span className="row" style={{ gap: 6 }}>
                 <span className={`status-dot ${st ?? 'disconnected'}`} />
-                {st === 'connected' ? 'Connected' : st === 'connecting' ? 'Connecting…' : conn?.error && conn.error !== 'NEED_PASSWORD' ? conn.error : 'Not connected'}
+                {st === 'connected' ? `Connected${os !== 'unknown' ? ` · ${OS_LABEL[os]}` : ''}` : st === 'connecting' ? 'Connecting…' : conn?.error && conn.error !== 'NEED_PASSWORD' ? conn.error : 'Not connected'}
               </span>
             )}
           </div>
@@ -269,6 +281,7 @@ function ServerForm({ server, onSaved, onDelete }: { server: ServerConfig | null
         )}
       </div>
 
+      {isNew && <ComputerHelp />}
       {!isNew && st === 'connected' && (
         <div className="row" style={{ marginBottom: 18, gap: 8, flexWrap: 'wrap' }}>
           <button className="btn" onClick={() => launch('finder', { serverId: server!.id, forceNew: true })}><FolderOpen size={13} /> Finder</button>
@@ -483,6 +496,41 @@ function ServerForm({ server, onSaved, onDelete }: { server: ServerConfig | null
           </button>
         </div>
       </div>
+    </div>
+  )
+}
+
+/** How to make a Mac or a Windows PC reachable over SSH (both have it built in). */
+function ComputerHelp() {
+  const code = (t: string) => (
+    <div className="row" style={{ gap: 6, margin: '6px 0' }}>
+      <code className="mono small" style={{ flex: 1, padding: '6px 8px', borderRadius: 6, background: 'var(--hover)', overflowX: 'auto', whiteSpace: 'nowrap' }}>{t}</code>
+      <button className="btn" onClick={() => api.copyText(t).then(() => toast({ title: 'Copied', kind: 'success' }))}>Copy</button>
+    </div>
+  )
+  return (
+    <div className="card small" style={{ marginBottom: 18, lineHeight: 1.6 }}>
+      <b>Connecting to a Mac or a Windows PC?</b> Both have SSH built in; switch it on once.
+      <details style={{ marginTop: 6 }}>
+        <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Mac</summary>
+        <ol style={{ margin: '6px 0', paddingLeft: 18 }}>
+          <li>Open System Settings → General → Sharing and turn on <b>Remote Login</b>.</li>
+          <li>Address: the name shown there (for example <span className="mono">my-mac.local</span>) or its IP address.</li>
+          <li>Username: your short user name; in Terminal on the Mac it is the output of <span className="mono">whoami</span>.</li>
+        </ol>
+      </details>
+      <details style={{ marginTop: 4 }}>
+        <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Windows PC</summary>
+        <ol style={{ margin: '6px 0', paddingLeft: 18 }}>
+          <li>Open Settings → System → Optional features → View features, search <b>OpenSSH Server</b> and install it.</li>
+          <li>Start it and keep it on: open PowerShell as administrator and run
+            {code('Start-Service sshd; Set-Service sshd -StartupType Automatic')}
+          </li>
+          <li>Address: the PC name or its IP address (<span className="mono">ipconfig</span> shows it).</li>
+          <li>Username and password of your Windows account (with a Microsoft account, use its email and password, not the PIN).</li>
+        </ol>
+      </details>
+      <div className="muted" style={{ marginTop: 6 }}>From outside your home network you also need a VPN (for example Tailscale) or port forwarding. Game servers and Websites need a Linux machine; Finder, Terminal, Activity Monitor and the Code Editor work everywhere.</div>
     </div>
   )
 }

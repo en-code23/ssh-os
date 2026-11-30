@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Info, Search, XOctagon, RotateCw, Play, Square, TerminalSquare } from 'lucide-react'
 import { api, shq } from '../lib/api'
+import { powershell, useServerOs } from '../lib/os'
 import { confirm, toast, useStore, Win } from '../lib/store'
 import { Toolbar } from '../components/Window'
 import { Segmented, Spinner, useMenu } from '../components/ui'
@@ -34,9 +35,44 @@ tail -n +3 /proc/net/dev; echo '@@'
 ps -eo pid=,user:16=,pcpu=,pmem=,rss=,etime=,comm=,args= --sort=-pcpu 2>/dev/null | head -300
 `
 
+/** macOS: the same sections in the same layout as the Linux script (CPU as a percentage). */
+const SCRIPT_MAC = `
+echo "cpu-pct $(ps -A -o %cpu= | awk '{s+=$1} END {print s+0}') $(sysctl -n hw.ncpu)"; echo '@@'
+vm_stat | awk -v ps=$(sysctl -n hw.pagesize) -v tot=$(sysctl -n hw.memsize) '/Pages free/{f=$3+0}/Pages inactive/{i=$3+0}/Pages speculative/{s=$3+0} END{printf "MemTotal: %d kB\\nMemAvailable: %d kB\\n", tot/1024, (f+i+s)*ps/1024}'
+sysctl -n vm.swapusage | awk '{printf "SwapTotal: %d kB\\nSwapFree: %d kB\\n", ($3+0)*1024, ($9+0)*1024}'; echo '@@'
+df -Pk 2>/dev/null | awk 'NR>1 && $1 ~ /^\\/dev\\// && ($6 == "/System/Volumes/Data" || $6 ~ /^\\/Volumes\\//)'; echo '@@'
+sysctl -n vm.loadavg | awk '{print $2, $3, $4, "0/0", 0}'; echo '@@'
+echo "$(( $(date +%s) - $(sysctl -n kern.boottime | sed 's/^{ sec = \\([0-9]*\\).*/\\1/') )) 0"; echo '@@'
+netstat -ibn | awk '$3 ~ /^<Link/ && $1 !~ /^lo/ && !seen[$1]++ { if (NF >= 11) print $1": "$7" 0 0 0 0 0 0 0 "$10; else print $1": "$6" 0 0 0 0 0 0 0 "$9 }'; echo '@@'
+ps -axro pid=,user=,%cpu=,%mem=,rss=,etime=,ucomm= | head -300 | awk '{n=$7; for(i=8;i<=NF;i++) n=n" "$i; print $1"\\t"$2"\\t"$3"\\t"$4"\\t"$5"\\t"$6"\\t"n"\\t"n}'
+`
+
+/** Windows (PowerShell): the same sections and layout. */
+const SCRIPT_WIN = `$ErrorActionPreference = 'SilentlyContinue'
+$os = Get-CimInstance Win32_OperatingSystem
+$n = (Get-CimInstance Win32_ComputerSystem).NumberOfLogicalProcessors
+"cpu-pct $((Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average) 1"; '@@'
+"MemTotal: $($os.TotalVisibleMemorySize) kB"; "MemAvailable: $($os.FreePhysicalMemory) kB"
+"SwapTotal: $($os.SizeStoredInPagingFiles) kB"; "SwapFree: $($os.FreeSpaceInPagingFiles) kB"; '@@'
+Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { $t = [math]::Floor($_.Size / 1024); $f = [math]::Floor($_.FreeSpace / 1024); "$($_.DeviceID) $t $($t - $f) $f 0% $($_.DeviceID)\\" }; '@@'
+'- - - 0/0 0'; '@@'
+"$([int]((Get-Date) - $os.LastBootUpTime).TotalSeconds) 0"; '@@'
+Get-NetAdapterStatistics | ForEach-Object { "$($_.Name -replace ':', ' '): $($_.ReceivedBytes) 0 0 0 0 0 0 0 $($_.SentBytes)" }; '@@'
+$mem = [double]$os.TotalVisibleMemorySize * 1024
+Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $_.IDProcess -ne 0 -and $_.Name -ne '_Total' } | Sort-Object PercentProcessorTime -Descending | Select-Object -First 300 | ForEach-Object { "$($_.IDProcess)\`t-\`t$([math]::Round($_.PercentProcessorTime / $n, 1))\`t$([math]::Round($_.WorkingSetPrivate * 100 / $mem, 1))\`t$([math]::Floor($_.WorkingSetPrivate / 1024))\`t-\`t$($_.Name)\`t$($_.Name)" }
+`
+
+const SYSINFO: Record<string, string> = {
+  linux: `(. /etc/os-release 2>/dev/null; echo "$PRETTY_NAME") ; uname -srm; nproc; hostname`,
+  macos: `echo "$(sw_vers -productName) $(sw_vers -productVersion)"; uname -srm; sysctl -n hw.ncpu; hostname`,
+  windows: `$os = Get-CimInstance Win32_OperatingSystem; $os.Caption; "Windows $($os.Version) $env:PROCESSOR_ARCHITECTURE"; (Get-CimInstance Win32_ComputerSystem).NumberOfLogicalProcessors; $env:COMPUTERNAME`,
+}
+
 function parse(out: string, prev: React.MutableRefObject<{ idle: number; total: number; rx: number; tx: number; t: number } | null>): Sample {
-  const [stat, mem, df, load, up, net, ps] = out.split('@@\n')
-  const nums = stat.trim().split(/\s+/).slice(1).map(Number)
+  const [stat, mem, df, load, up, net, ps] = out.replace(/\r/g, '').split('@@\n')
+  // macOS and Windows report CPU as a percentage ("cpu-pct <sum of %> <cores>") instead of /proc/stat ticks
+  const pct = stat.trim().startsWith('cpu-pct') ? stat.trim().split(/\s+/).slice(1).map(Number) : null
+  const nums = pct ? [] : stat.trim().split(/\s+/).slice(1).map(Number)
   const idle = nums[3] + (nums[4] || 0)
   const total = nums.reduce((a, b) => a + b, 0)
   const m: Record<string, number> = {}
@@ -59,7 +95,7 @@ function parse(out: string, prev: React.MutableRefObject<{ idle: number; total: 
   let txRate = 0
   if (prev.current) {
     const dt = total - prev.current.total
-    cpu = dt > 0 ? (1 - (idle - prev.current.idle) / dt) * 100 : 0
+    cpu = pct ? 0 : dt > 0 ? (1 - (idle - prev.current.idle) / dt) * 100 : 0
     const sec = (now - prev.current.t) / 1000
     rxRate = Math.max(0, (rx - prev.current.rx) / sec)
     txRate = Math.max(0, (tx - prev.current.tx) / sec)
@@ -70,6 +106,11 @@ function parse(out: string, prev: React.MutableRefObject<{ idle: number; total: 
     .split('\n')
     .filter(Boolean)
     .map((l) => {
+      // macOS and Windows send tab-separated columns (process names can contain spaces)
+      if (l.includes('\t')) {
+        const t = l.split('\t')
+        return { pid: +t[0], user: t[1], cpu: +t[2] || 0, mem: +t[3] || 0, rss: (+t[4] || 0) * 1024, time: t[5], name: t[6], cmd: t[7] ?? t[6] }
+      }
       const p = l.trim().split(/\s+/)
       const cmd = p.slice(7).join(' ')
       // comm is truncated to 15 chars; prefer the executable's basename when it extends comm
@@ -87,6 +128,7 @@ function parse(out: string, prev: React.MutableRefObject<{ idle: number; total: 
       const p = l.split(/\s+/)
       return { fs: p[0], size: +p[1] * 1024, used: +p[2] * 1024, avail: +p[3] * 1024, mount: p.slice(5).join(' ') }
     })
+  if (pct) cpu = (pct[0] || 0) / Math.max(1, pct[1] || 1)
   return {
     cpu: Math.max(0, Math.min(100, cpu)),
     memTotal: m.MemTotal || 0,
@@ -152,14 +194,16 @@ export function ActivityMonitor({ win }: { win: Win }) {
   const [error, setError] = useState('')
   const prev = useRef<any>(null)
   const menu = useMenu()
+  const os = useServerOs(serverId)
+  const run = (sh: string, ps: string, timeout?: number) => api.exec(serverId, os === 'windows' ? powershell(ps) : sh, timeout)
 
   useEffect(() => {
     if (!connected) return
-    api.exec(serverId, `(. /etc/os-release 2>/dev/null; echo "$PRETTY_NAME") ; uname -srm; nproc; hostname`).then((r) => setSysInfo(r.stdout.trim()))
+    run(SYSINFO[os] ?? SYSINFO.linux, SYSINFO.windows).then((r) => setSysInfo(r.stdout.replace(/\r/g, '').trim()))
     let stop = false
     const tick = async () => {
       try {
-        const r = await api.exec(serverId, SCRIPT, 15000)
+        const r = await run(os === 'macos' ? SCRIPT_MAC : SCRIPT, SCRIPT_WIN, 20000)
         if (stop) return
         const s = parse(r.stdout, prev)
         setSample(s)
@@ -179,7 +223,7 @@ export function ActivityMonitor({ win }: { win: Win }) {
     return () => {
       stop = true
     }
-  }, [serverId, connected])
+  }, [serverId, connected, os])
 
   const procs = useMemo(() => {
     if (!sample) return []
@@ -197,7 +241,7 @@ export function ActivityMonitor({ win }: { win: Win }) {
   const kill = async (pid: number, force = false) => {
     const p = sample?.procs.find((x) => x.pid === pid)
     if (!(await confirm(`Are you sure you want to ${force ? 'force quit' : 'quit'} “${p?.name ?? pid}”?`, force ? 'The process will be killed immediately (SIGKILL).' : 'The process will be asked to terminate (SIGTERM).', force ? 'Force Quit' : 'Quit', true))) return
-    const r = await api.exec(serverId, `kill -${force ? 'KILL' : 'TERM'} ${pid}`)
+    const r = await api.exec(serverId, os === 'windows' ? `taskkill /PID ${pid}${force ? ' /F' : ''}` : `kill -${force ? 'KILL' : 'TERM'} ${pid}`)
     if (r.code !== 0) {
       toast({ title: `Couldn't stop process ${pid}`, body: (r.stderr.trim() || 'Permission denied') + ' — try with sudo in Terminal.', kind: 'error', action: { label: 'Terminal', run: () => launch('terminal', { serverId, forceNew: true, props: { command: `sudo kill -${force ? 'KILL' : 'TERM'} ${pid}` } }) } })
     }
@@ -250,7 +294,9 @@ export function ActivityMonitor({ win }: { win: Win }) {
         </div>
       </Toolbar>
       {tab === 'services' ? (
-        <Services serverId={serverId} q={q} />
+        os === 'linux' || os === 'unknown' ? <Services serverId={serverId} q={q} /> : (
+          <div className="empty"><h3>Services are listed for Linux servers</h3><div className="small muted">They come from systemd. {os === 'macos' ? 'On a Mac, use launchctl in the Terminal.' : os === 'windows' ? 'On Windows, use Get-Service in the Terminal.' : ''}</div></div>
+        )
       ) : (
         <>
           <div className="grow scroll">

@@ -7,6 +7,7 @@ import { confirm, ensureConnected, toast, useStore, Win } from '../lib/store'
 import { openInEditor } from '../lib/actions'
 import { Segmented, Spinner, Switch } from '../components/ui'
 import { Toolbar } from '../components/Window'
+import { OsGate } from '../components/OsGate'
 import { Row, Section } from './minecraft/common'
 import { launch } from './launch'
 import {
@@ -67,6 +68,7 @@ export function Websites({ win }: { win: Win }) {
         <button className="tb-btn" title="Refresh" onClick={load}><RefreshCw size={15} /></button>
         <button className="tb-btn" title="New website" disabled={!ready} onClick={() => setCreating(true)}><Plus size={17} /></button>
       </Toolbar>
+      <OsGate hostId={hostId} allow={['linux']} app="Websites" why="It sets up Caddy and systemd, which are Linux tools.">
       {!hostId ? (
         <div className="empty"><h3>Add an SSH server first</h3><button className="btn" onClick={() => launch('servers')}>Open Servers</button></div>
       ) : error ? (
@@ -124,6 +126,7 @@ export function Websites({ win }: { win: Win }) {
         </div>
       )}
       {creating && env && hostId && <NewSiteSheet hostId={hostId} env={env} existing={sites ?? []} onCancel={() => setCreating(false)} onCreated={(s) => { setCreating(false); setSel(s.slug); load() }} />}
+      </OsGate>
     </>
   )
 }

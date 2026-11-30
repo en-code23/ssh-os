@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, shq, uid } from '../lib/api'
+import { powershell, serverOs } from '../lib/os'
 import { toast, useStore, Win } from '../lib/store'
 import { Toolbar } from '../components/Window'
 import { Segmented, Spinner } from '../components/ui'
@@ -52,13 +53,42 @@ export function NetworkUtility({ win }: { win: Win }) {
     if (sid.current) api.stream.stop(sid.current)
   }
 
+  /** Windows PCs: the same tools with Windows commands (host is validated, so it is safe inside quotes) */
+  const runWindows = () => {
+    const url = /^https?:/.test(host) ? host : 'https://' + host
+    switch (tool) {
+      case 'info':
+        return stream(powershell(`'== Hostname =='; hostname; ''; '== Addresses =='; Get-NetIPAddress | Where-Object AddressState -eq 'Preferred' | Format-Table InterfaceAlias, IPAddress -AutoSize | Out-String; '== DNS =='; Get-DnsClientServerAddress -AddressFamily IPv4 | Where-Object ServerAddresses | Format-Table InterfaceAlias, ServerAddresses -AutoSize | Out-String; '== Public IP =='; try { Invoke-RestMethod https://api.ipify.org -TimeoutSec 4 } catch { 'unavailable' }`))
+      case 'ping':
+        return stream(`ping -n ${Math.max(1, Math.min(100, count))} ${host}`)
+      case 'trace':
+        return stream(`tracert -w 2000 ${host}`)
+      case 'dns':
+        return stream(`nslookup ${host}`)
+      case 'http':
+        return stream(powershell(`try { $r = Invoke-WebRequest -UseBasicParsing -Method Head -TimeoutSec 15 '${url}'; "HTTP $($r.StatusCode)"; $r.Headers | Format-Table -AutoSize | Out-String } catch { $_.Exception.Message }`))
+      case 'ports': {
+        const list = ports.split(/[\s,]+/).filter((p) => /^\d+(-\d+)?$/.test(p))
+        const expanded: number[] = []
+        for (const p of list) {
+          const [a, b] = p.split('-').map(Number)
+          for (let i = a; i <= (b ?? a) && expanded.length < 1024; i++) expanded.push(i)
+        }
+        if (!expanded.length) return toast({ title: 'Enter ports, e.g. 22,80,8000-8100', kind: 'error' })
+        return stream(powershell(`foreach ($p in @(${expanded.join(',')})) { $c = New-Object Net.Sockets.TcpClient; $ok = $false; try { $ok = $c.ConnectAsync('${host}', $p).Wait(1000) } catch {}; $c.Close(); if ($ok) { "Port $p  open" } else { "Port $p  closed" } }`))
+      }
+    }
+  }
+
   const run = () => {
     if (tool !== 'info' && !HOST_RE.test(host)) return toast({ title: 'Invalid host', body: 'Use a hostname or IP address.', kind: 'error' })
     const h = shq(host)
+    const os = serverOs(serverId)
+    if (os === 'windows') return runWindows()
     switch (tool) {
       case 'info':
         return stream(
-          `echo "== Hostname =="; hostname -f 2>/dev/null || hostname; echo; echo "== Addresses =="; (ip -br addr 2>/dev/null || ifconfig); echo; echo "== Routes =="; (ip route 2>/dev/null || route -n); echo; echo "== DNS =="; grep -v '^#' /etc/resolv.conf; echo; echo "== Public IP =="; (curl -s --max-time 4 https://api.ipify.org || wget -qO- -T 4 https://api.ipify.org || echo unavailable); echo; echo; echo "== Listening Ports =="; (ss -tulpn 2>/dev/null || netstat -tulpn 2>/dev/null) | head -60`,
+          `echo "== Hostname =="; hostname -f 2>/dev/null || hostname; echo; echo "== Addresses =="; (ip -br addr 2>/dev/null || ifconfig); echo; echo "== Routes =="; (ip route 2>/dev/null || netstat -rn 2>/dev/null || route -n); echo; echo "== DNS =="; grep -v '^#' /etc/resolv.conf; echo; echo "== Public IP =="; (curl -s --max-time 4 https://api.ipify.org || wget -qO- -T 4 https://api.ipify.org || echo unavailable); echo; echo; echo "== Listening Ports =="; (ss -tulpn 2>/dev/null || netstat -tulpn 2>/dev/null) | head -60`,
         )
       case 'ping':
         return stream(`ping -c ${Math.max(1, Math.min(100, count))} ${h} 2>&1`)
@@ -76,8 +106,9 @@ export function NetworkUtility({ win }: { win: Win }) {
           for (let i = a; i <= (b ?? a) && expanded.length < 1024; i++) expanded.push(i)
         }
         if (!expanded.length) return toast({ title: 'Enter ports, e.g. 22,80,8000-8100', kind: 'error' })
-        return stream(
-          `for p in ${expanded.join(' ')}; do (timeout 1 bash -c "</dev/tcp/${host}/$p" 2>/dev/null && echo "Port $p  open") || echo "Port $p  closed"; done 2>&1 | grep -E "open|closed"`,
+        return stream(os === 'macos'
+          ? `for p in ${expanded.join(' ')}; do (nc -z -G 1 ${h} $p 2>/dev/null && echo "Port $p  open") || echo "Port $p  closed"; done`
+          : `for p in ${expanded.join(' ')}; do (timeout 1 bash -c "</dev/tcp/${host}/$p" 2>/dev/null && echo "Port $p  open") || echo "Port $p  closed"; done 2>&1 | grep -E "open|closed"`,
         )
       }
     }

@@ -56,7 +56,8 @@ export function Terraria({ win }: { win: Win }) {
   const [tab, setTab] = useState<Tab>('Overview')
   const menu = useMenu()
   const sshHosts = servers.filter((s) => s.protocol === 'ssh')
-  const connectedHosts = sshHosts.filter((s) => conns[s.id]?.status === 'connected')
+  // game servers run on Linux machines only (Macs and Windows PCs are left out)
+  const connectedHosts = sshHosts.filter((s) => conns[s.id]?.status === 'connected' && (!conns[s.id]?.os || conns[s.id]?.os === 'linux' || conns[s.id]?.os === 'unknown'))
 
   useEffect(() => {
     if (sel) return

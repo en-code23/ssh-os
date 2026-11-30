@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FileEntry } from '../../../shared/types'
 import { api, shq } from '../lib/api'
+import { powershell, psq, serverOs, winPath } from '../lib/os'
 import { toast, useStore, Win } from '../lib/store'
 import { category, ext, formatBytes, formatDate, isDirLike, kindLabel, parentPath } from '../lib/files'
 import { FileIcon } from '../components/ui'
@@ -24,9 +25,12 @@ export function GetInfo({ win }: { win: Win }) {
     if (isDirLike(entry) && isSSH) {
       setSize('Calculating…')
       api
-        .exec(serverId, `du -sb ${shq(entry.path)} 2>/dev/null | cut -f1; find ${shq(entry.path)} 2>/dev/null | wc -l`, 120000)
+        .exec(serverId, serverOs(serverId) === 'windows'
+          ? powershell(`$i = Get-ChildItem -LiteralPath ${psq(winPath(entry.path))} -Recurse -Force -ErrorAction SilentlyContinue; [int64]($i | Measure-Object Length -Sum).Sum; $i.Count + 1`)
+          // du -sk works on Linux and macOS (macOS has no du -b)
+          : `echo $(( $(du -sk ${shq(entry.path)} 2>/dev/null | cut -f1) * 1024 )); find ${shq(entry.path)} 2>/dev/null | wc -l`, 120000)
         .then((r) => {
-          const [b, n] = r.stdout.trim().split('\n')
+          const [b, n] = r.stdout.replace(/\r/g, '').trim().split('\n')
           setSize(`${formatBytes(+b)} on disk (${Math.max(0, +n - 1)} items)`)
         })
         .catch(() => setSize('--'))

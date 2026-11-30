@@ -38,7 +38,11 @@ export interface ConnectionState {
   /** Capabilities depend on protocol */
   canExec: boolean
   fingerprint?: string
+  /** operating system of an SSH server, detected when connecting */
+  os?: ServerOs
 }
+
+export type ServerOs = 'linux' | 'macos' | 'windows' | 'unix' | 'unknown'
 
 export interface FileEntry {
   name: string

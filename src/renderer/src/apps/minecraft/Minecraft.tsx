@@ -38,7 +38,8 @@ export function Minecraft({ win }: { win: Win }) {
   const menu = useMenu()
 
   const sshHosts = servers.filter((s) => s.protocol === 'ssh')
-  const connectedHosts = sshHosts.filter((s) => conns[s.id]?.status === 'connected')
+  // game servers run on Linux machines only (Macs and Windows PCs are left out)
+  const connectedHosts = sshHosts.filter((s) => conns[s.id]?.status === 'connected' && (!conns[s.id]?.os || conns[s.id]?.os === 'linux' || conns[s.id]?.os === 'unknown'))
 
   // pick first server automatically
   useEffect(() => {

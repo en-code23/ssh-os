@@ -606,7 +606,9 @@ impl Conns {
                     }
                 }
                 self.store.touch_server(id);
-                let st = json!({"serverId": id, "status": "connected", "home": home, "fingerprint": fp, "canExec": can_exec});
+                let os = if can_exec { self.detect_os(id).await } else { "unknown" };
+                // Windows' SFTP reports the home folder as /C:/Users/name
+                let st = json!({"serverId": id, "status": "connected", "home": home, "fingerprint": fp, "canExec": can_exec, "os": os});
                 self.set_state(st.clone());
                 Ok(st)
             }
@@ -770,6 +772,29 @@ impl Conns {
     }
 
     // ---------------- exec ----------------
+    /// "linux", "macos", "windows", "unix" (another Unix) or "unknown"
+    async fn detect_os(&self, id: &str) -> &'static str {
+        if let Ok(r) = self.exec(id, "uname -s", Some(8000)).await {
+            let out = r["stdout"].as_str().unwrap_or("").trim().to_string();
+            if r["code"] == 0 && !out.is_empty() {
+                return match out.as_str() {
+                    "Linux" => "linux",
+                    "Darwin" => "macos",
+                    // Git for Windows puts its own uname on the PATH
+                    o if o.starts_with("MINGW") || o.starts_with("MSYS") || o.starts_with("CYGWIN") => "windows",
+                    _ => "unix",
+                };
+            }
+        }
+        // Windows OpenSSH runs commands in cmd.exe or PowerShell; both can start cmd
+        if let Ok(r) = self.exec(id, "cmd /c ver", Some(8000)).await {
+            if r["stdout"].as_str().unwrap_or("").contains("Windows") {
+                return "windows";
+            }
+        }
+        "unknown"
+    }
+
     pub async fn exec(&self, id: &str, cmd: &str, timeout_ms: Option<u64>) -> Result<Value> {
         let h = self.ssh(id).await?;
         let mut ch = open_session(&h).await?;
@@ -924,7 +949,16 @@ impl Conns {
         ch.request_shell(true).await?;
         let (mut rd, wr) = ch.split();
         if let Some(c) = cwd.filter(|c| !c.is_empty()) {
-            let _ = wr.data(format!("cd -- {} && clear\n", shq(&c)).as_bytes()).await;
+            let windows = self.states.lock().unwrap().get(id).map(|st| st["os"] == "windows").unwrap_or(false);
+            if windows {
+                // SFTP path /C:/Users/x -> C:\Users\x; lines that work in both cmd.exe and PowerShell
+                let p = c.trim_start_matches('/').replace('/', "\\");
+                let drive: String = p.chars().take(2).collect();
+                let cmd = if drive.ends_with(':') { format!("{drive}\rcd \"{p}\"\rcls\r") } else { format!("cd \"{p}\"\rcls\r") };
+                let _ = wr.data(cmd.as_bytes()).await;
+            } else {
+                let _ = wr.data(format!("cd -- {} && clear\n", shq(&c)).as_bytes()).await;
+            }
         }
         self.terms.lock().await.insert(tid.to_string(), Live { server_id: id.to_string(), writer: wr });
         let me = self.clone();
